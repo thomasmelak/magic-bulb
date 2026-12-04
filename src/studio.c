@@ -24,6 +24,27 @@
 #include "studio.h"
 #include "zebra.h"
 
+#ifndef STUDIO_HOST
+#include "fio-ml.h"
+#include "mem.h"
+
+/* Y, U, V of a palette entry, read back from the display hardware */
+void studio_palette_yuv(int i, int * y, int * u, int * v)
+{
+    uint32_t pal = shamem_read(LCD_Palette[3 * i]);
+    if (!pal)
+        pal = LCD_Palette[3 * i + 2];
+    *y = (pal >> 16) & 0xFF;
+    *u = (int8_t) ((pal >> 8) & 0xFF);
+    *v = (int8_t) (pal & 0xFF);
+}
+
+uint8_t * studio_read_file(const char * path, int * size)
+{
+    return read_entire_file(path, size);
+}
+#endif
+
 /* ------------------------------------------------------------------ */
 /* settings                                                           */
 /* ------------------------------------------------------------------ */
@@ -216,27 +237,179 @@ static struct studio_colors colors(void)
 /* fonts                                                              */
 /* ------------------------------------------------------------------ */
 
-/* Two fonts from the card (data/fonts/studio28.rbf and studio36.rbf,
- * JetBrains Mono Bold made with tools/fonts/ttf2rbf.py). The 1100D
- * screen has far fewer dots than the 720x480 overlay, so thin or small
- * text breaks up; both sizes are bold and no text is smaller than 28 px. ML has room for two
- * more fonts next to its own five, so Studio uses one small and one
- * large size. Missing files fall back to ML's stock fonts. */
-static int studio_font_s = 0;
-static int studio_font_l = 0;
-#define FS studio_font_s
-#define FL studio_font_l
+/* Smooth text. The 1100D screen has far fewer dots than the 720x480
+ * overlay, so 1-bit fonts look jagged there. Studio draws its own text
+ * from MBF fonts (tools/fonts/ttf2mbf.py): 2 bits of coverage per pixel,
+ * blended between the text and background colours using the nearest
+ * entries of the camera's palette. Fonts: ML/FONTS/STUDIO28.MBF and
+ * STUDIO36.MBF (JetBrains Mono Bold). If they are missing, the stock
+ * fonts are used. */
+#define FS 0
+#define FL 1
+
+struct mbf
+{
+    int height, ascent, first, last, max_w, row;
+    const uint8_t * widths;
+    const uint8_t * bits;
+};
+
+static struct mbf mbf_fonts[2];
+static int fonts_tried = 0;
+
+static int mbf_parse(struct mbf * f, const uint8_t * d, int size)
+{
+    if (!d || size < 16 || memcmp(d, "MBF1", 4) != 0)
+        return 0;
+    #define U16(o) (d[o] | (d[(o) + 1] << 8))
+    f->height = U16(4); f->ascent = U16(6); f->first = U16(8);
+    f->last = U16(10); f->max_w = U16(12); f->row = U16(14);
+    #undef U16
+    int count = f->last - f->first + 1;
+    if (count <= 0 || 16 + count + count * f->height * f->row > size)
+        return 0;
+    f->widths = d + 16;
+    f->bits = d + 16 + count;
+    return 1;
+}
 
 static void load_fonts(void)
 {
-    if (studio_font_s && studio_font_l)
+    if (fonts_tried)
         return;
-    studio_font_s = font_by_name("studio28", COLOR_WHITE, COLOR_BLACK);
-    if (FONT_ID(studio_font_s) == FONT_ID(FONT_CANON))
-        studio_font_s = FONT_MED;
-    studio_font_l = font_by_name("studio36", COLOR_WHITE, COLOR_BLACK);
-    if (FONT_ID(studio_font_l) == FONT_ID(FONT_CANON))
-        studio_font_l = FONT_LARGE;
+    fonts_tried = 1;
+    static const char * const files[2] = { "ML/FONTS/STUDIO28.MBF", "ML/FONTS/STUDIO36.MBF" };
+    for (int i = 0; i < 2; i++)
+    {
+        int size = 0;
+        uint8_t * d = studio_read_file(files[i], &size);
+        if (!mbf_parse(&mbf_fonts[i], d, size))
+            mbf_fonts[i].height = 0;
+    }
+}
+
+/* stock font used when the MBF file is missing */
+static int stock_font(int font)
+{
+    return font == FL ? FONT_LARGE : FONT_MED;
+}
+
+static int char_width(struct mbf * f, unsigned char c)
+{
+    if (c < f->first || c > f->last)
+        c = '?';
+    return f->widths[c - f->first];
+}
+
+static int string_width(int font, const char * s)
+{
+    struct mbf * f = &mbf_fonts[font];
+    if (!f->height)
+        return bmp_string_width(stock_font(font), s);
+    int w = 0;
+    while (*s)
+        w += char_width(f, (unsigned char) *s++);
+    return w;
+}
+
+/* number of characters of s that fit in max_w pixels */
+static int chars_fitting(int font, const char * s, int max_w)
+{
+    struct mbf * f = &mbf_fonts[font];
+    if (!f->height)
+        return bmp_strlen_clipped(stock_font(font), s, max_w);
+    int w = 0, n = 0;
+    while (s[n])
+    {
+        w += char_width(f, (unsigned char) s[n]);
+        if (w > max_w)
+            break;
+        n++;
+    }
+    return n;
+}
+
+/* palette entries a blend may use: white, black, the named colours and the grey ramp */
+static int blend_candidate(int i)
+{
+    return i == COLOR_WHITE || i == COLOR_BLACK || (i >= 0x05 && i <= 0x13 && i != 0x0A && i != 0x0D)
+        || (i >= 21 && i <= 25) || (i >= 38 && i <= 79);
+}
+
+/* colour between bg (level 0) and fg (level 3), as the nearest palette entry */
+static int blend(int fg, int bg, int level)
+{
+    static struct { uint8_t fg, bg, mix[2]; } cache[24];
+    static int cached = 0;
+
+    if (level <= 0) return bg;
+    if (level >= 3) return fg;
+
+    for (int i = 0; i < cached; i++)
+        if (cache[i].fg == fg && cache[i].bg == bg)
+            return cache[i].mix[level - 1];
+
+    int fy, fu, fv, by, bu, bv;
+    studio_palette_yuv(fg, &fy, &fu, &fv);
+    studio_palette_yuv(bg, &by, &bu, &bv);
+
+    uint8_t mix[2];
+    for (int l = 1; l <= 2; l++)
+    {
+        int ty = (by * (3 - l) + fy * l) / 3;
+        int tu = (bu * (3 - l) + fu * l) / 3;
+        int tv = (bv * (3 - l) + fv * l) / 3;
+        int best = l == 1 ? bg : fg, best_d = 1 << 30;
+        for (int i = 1; i < 256; i++)
+        {
+            if (!blend_candidate(i)) continue;
+            int y, u, v;
+            studio_palette_yuv(i, &y, &u, &v);
+            int d = 2 * (y - ty) * (y - ty) + (u - tu) * (u - tu) + (v - tv) * (v - tv);
+            if (d < best_d) { best_d = d; best = i; }
+        }
+        mix[l - 1] = best;
+    }
+
+    if (cached < (int) COUNT(cache))
+    {
+        cache[cached].fg = fg; cache[cached].bg = bg;
+        cache[cached].mix[0] = mix[0]; cache[cached].mix[1] = mix[1];
+        cached++;
+    }
+    return mix[level - 1];
+}
+
+/* draws s with its top-left corner at (x, y), over a background already painted in bg */
+static void draw_string(int font, int x, int y, int fg, int bg, const char * s)
+{
+    struct mbf * f = &mbf_fonts[font];
+    if (!f->height)
+    {
+        bmp_printf(FONT(stock_font(font), fg, bg), x, y, "%s", s);
+        return;
+    }
+
+    int c1 = blend(fg, bg, 1), c2 = blend(fg, bg, 2);
+    const int colors[4] = { -1, c1, c2, fg };
+
+    for (; *s; s++)
+    {
+        unsigned char c = *s;
+        if (c < f->first || c > f->last) c = '?';
+        int w = f->widths[c - f->first];
+        const uint8_t * g = f->bits + (c - f->first) * f->height * f->row;
+        for (int yy = 0; yy < f->height; yy++, g += f->row)
+        {
+            for (int xx = 0; xx < w; xx++)
+            {
+                int level = (g[xx >> 2] >> ((xx & 3) * 2)) & 3;
+                if (level)
+                    bmp_putpixel(x + xx, y + yy, colors[level]);
+            }
+        }
+        x += w;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,19 +455,18 @@ static void ring(int x, int y, int r, int c)
 static void text(int font, int x, int y, int max_w, int align, int fg, int bg, const char * s)
 {
     char buf[64];
-    int fnt = FONT(font, fg, bg);
     snprintf(buf, sizeof(buf), "%s", s);
-    int n = bmp_strlen_clipped(fnt, buf, max_w);
+    int n = chars_fitting(font, buf, max_w);
     if (n >= 0 && n < (int) sizeof(buf))
         buf[n] = 0;
 
-    int w = bmp_string_width(fnt, buf);
+    int w = string_width(font, buf);
     if (align == FONT_ALIGN_RIGHT)
         x -= w;
     else if (align == FONT_ALIGN_CENTER)
         x -= w / 2;
 
-    bmp_printf(fnt, x, y, "%s", buf);
+    draw_string(font, x, y, fg, bg, buf);
 }
 
 /* ------------------------------------------------------------------ */
@@ -489,13 +661,12 @@ static void draw_home(struct studio_colors * k)
 static void draw_wrapped(int font, int x, int y, int max_w, int line_h, int max_lines, int fg, int bg, const char * s)
 {
     char line[64];
-    int fnt = FONT(font, fg, bg);
     int lines = 0;
 
     while (*s && lines < max_lines)
     {
         while (*s == ' ') s++;
-        int n = bmp_strlen_clipped(fnt, s, max_w);
+        int n = chars_fitting(font, s, max_w);
         int len = strlen(s);
         if (n <= 0) break;
         if (n < len)
@@ -506,7 +677,7 @@ static void draw_wrapped(int font, int x, int y, int max_w, int line_h, int max_
             if (b > 0) n = b;
         }
         snprintf(line, MIN(n + 1, (int) sizeof(line)), "%s", s);
-        bmp_printf(fnt, x, y + lines * line_h, "%s", line);
+        draw_string(font, x, y + lines * line_h, fg, bg, line);
         s += n;
         lines++;
     }
@@ -549,7 +720,7 @@ static void draw_page(struct studio_colors * k)
             fill_round_rect(8, y, 432, 70, 10, k->cursor);
 
         int has_sub = entry_submenu(rows[i]) != 0;
-        int val_w = value[0] ? MIN(bmp_string_width(FONT(FL, 0, 0), value), 200) : 0;
+        int val_w = value[0] ? MIN(string_width(FL, value), 200) : 0;
         if (has_sub && !value[0])
             snprintf(value, sizeof(value), ">");
 

@@ -32,4 +32,8 @@ void studio_draw_logo(int cx, int cy, int s, int glass, int metal, int bg);
 /* full-screen startup screen */
 void studio_draw_splash(void);
 
+/* platform hooks (the off-camera renderer has its own) */
+void studio_palette_yuv(int i, int * y, int * u, int * v);
+unsigned char * studio_read_file(const char * path, int * size);
+
 #endif

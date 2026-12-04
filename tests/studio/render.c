@@ -1,3 +1,4 @@
+#include <ctype.h>
 /*
  * Off-camera renderer for Studio (src/studio.c).
  *
@@ -257,6 +258,74 @@ static struct menu_entry movie[] = {
     { .name = "Bit Rate", .priv = &v_bitrate, .max = 2, .choices = (const char *[]) { "CBR 1x", "CBR 1.4x", "VBR" } },
 };
 
+
+/* ---------------- palette and files (camera hooks) ---------------- */
+
+/* approximate RGB of the palette entries Studio uses; anything else is magenta */
+static void palette_rgb(int i, int * r, int * g, int * b)
+{
+    static const struct { int i, r, g, b; } fixed[] = {
+        { 0x01, 255, 255, 255 }, { 0x02, 0, 0, 0 }, { 0x03, 0, 0, 0 },
+        { 0x05, 0, 255, 255 }, { 0x06, 0, 255, 0 }, { 0x07, 0, 160, 0 },
+        { 0x08, 224, 32, 32 }, { 0x09, 128, 160, 255 }, { 0x0B, 0, 0, 255 },
+        { 0x0C, 122, 20, 20 }, { 0x0E, 255, 0, 255 }, { 0x0F, 255, 255, 0 },
+        { 0x13, 255, 106, 19 }, { 21, 0, 90, 0 }, { 22, 0, 60, 0 },
+        { 23, 128, 53, 10 }, { 24, 0, 100, 100 }, { 25, 0, 60, 60 },
+    };
+    for (unsigned k = 0; k < sizeof(fixed) / sizeof(fixed[0]); k++)
+        if (fixed[k].i == i) { *r = fixed[k].r; *g = fixed[k].g; *b = fixed[k].b; return; }
+    if (i >= 38 && i <= 79)
+    {
+        int v = (int) lround((i - 38) * 100.0 / 41 * 255 / 100);
+        *r = *g = *b = v;
+        return;
+    }
+    *r = 255; *g = 0; *b = 255;
+}
+
+void studio_palette_yuv(int i, int * y, int * u, int * v)
+{
+    int r, g, b;
+    palette_rgb(i, &r, &g, &b);
+    if (r == 255 && g == 0 && b == 255 && i != 0x0E) { *y = 1000; *u = *v = 1000; return; }
+    *y = (int) lround(0.299 * r + 0.587 * g + 0.114 * b);
+    *u = (int) lround(-0.169 * r - 0.331 * g + 0.5 * b);
+    *v = (int) lround(0.5 * r - 0.419 * g - 0.081 * b);
+}
+
+/* "ML/FONTS/STUDIO28.MBF" -> data/fonts/studio28.mbf (or $STUDIO_FONTS) */
+unsigned char * studio_read_file(const char * path, int * size)
+{
+    const char * base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char name[64], full[512];
+    int n = 0;
+    for (; base[n] && n < 63; n++) name[n] = tolower((unsigned char) base[n]);
+    name[n] = 0;
+    snprintf(full, sizeof(full), "%s/%s", getenv("STUDIO_FONTS") ? getenv("STUDIO_FONTS") : "data/fonts", name);
+    FILE * f = fopen(full, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); *size = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char * d = malloc(*size);
+    if (fread(d, 1, *size, f) != (size_t) *size) { fclose(f); free(d); return 0; }
+    fclose(f);
+    return d;
+}
+
+static void save_palette(const char * out)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/palette.bin", out);
+    FILE * f = fopen(path, "wb");
+    for (int i = 0; i < 256; i++)
+    {
+        int r, g, b;
+        palette_rgb(i, &r, &g, &b);
+        fputc(r, f); fputc(g, f); fputc(b, f);
+    }
+    fclose(f);
+}
+
 /* ---------------- driver ---------------- */
 
 static void save(const char * path)
@@ -280,6 +349,7 @@ int main(int argc, char ** argv)
     const char * out = argc > 1 ? argv[1] : ".";
     studio_fonts_dir = getenv("STUDIO_FONTS");
     char path[512];
+    save_palette(out);
     load_font(0, "term12"); load_font(1, "term20"); load_font(2, "argnor23");
     load_font(3, "argnor28"); load_font(4, "argnor32");
 
