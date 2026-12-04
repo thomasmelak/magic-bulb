@@ -259,12 +259,12 @@ draw_version( void )
     bmp_printf(
         FONT( FONT_SMALL, COLOR_WHITE, COLOR_BLUE ),
         0, 0,
-        "Magic Lantern Firmware version %s (%s)\nBuilt on%s by %s\n%s",
+        "Magic Bulb Firmware version %s (%s)\nBuilt on%s by %s\n%s",
         build_version,
         build_id,
         build_date,
         build_user,
-        "http://www.magiclantern.fm/"
+        ""
     );
 
 /*
@@ -363,14 +363,14 @@ static struct menu_entry menu_prefs[] = {
                 .name = "Start in MyMenu",
                 .priv = &start_in_my_menu,
                 .max = 1,
-                .help  = "Go to My Menu every time you open ML menu.",
+                .help  = "Go to My Menu every time you open the menu.",
             },
             {
                 .name = "SET action",
                 .priv = &set_action,
                 .max = 2,
                 .choices = (const char *[]) {"Pickbox", "Toggle", "Auto"},
-                .help  = "Choose the behavior of SET key in ML menu:",
+                .help  = "Choose the behavior of SET key in the menu:",
                 .help2 = "Pickbox: SET shows a list of choices, select and confirm.\n"
                          "Toggle: SET will toggle ON/OFF or increment current value.\n"
                          "Auto: SET toggles ON/OFF items, pickbox for 3+ choices.",
@@ -5610,7 +5610,7 @@ guimode_ml_menu_print(
     bmp_printf(
         selected ? MENU_FONT_SEL : MENU_FONT,
         x, y,
-        "GUIMode for ML menu: %d",
+        "GUIMode for the menu: %d",
         guimode_ml_menu
     );
 }
@@ -5803,9 +5803,9 @@ void show_welcome_screen()
         canon_gui_disable();
         clrscr();
         bmp_printf(FONT_LARGE, 50, 100, 
-            "  Welcome to Magic Lantern!  \n"
+            "  Welcome to Magic Bulb!  \n"
             "                             \n"
-            "Press DELETE to open ML menu.");
+            "Press DELETE to open the menu.");
         canon_gui_enable();
         SetGUIRequestMode(0);
     }
@@ -6166,7 +6166,7 @@ menu_help_go_to_selected_entry(
 static void menu_show_version(void)
 {
     big_bmp_printf(FONT(FONT_MED, 60, MENU_BG_COLOR_HEADER_FOOTER),  10,  480 - font_med.height * 3,
-        "Magic Lantern version: %s\n"
+        "Magic Bulb version: %s\n"
         "Git commit: %s\n"
         "Built on %s by %s.",
         build_version,

@@ -23,7 +23,7 @@ static int luaCB_movie_start(lua_State* L)
 {
     if (!is_movie_mode())   return luaL_error(L, "Not in movie mode.");
     if (!lv)                return luaL_error(L, "Not in LiveView.");
-    if (gui_menu_shown())   return luaL_error(L, "Please close ML menu.");
+    if (gui_menu_shown())   return luaL_error(L, "Please close the menu.");
     if (RECORDING)          return luaL_error(L, "Already recording.");
 
     movie_start();
@@ -38,7 +38,7 @@ static int luaCB_movie_stop(lua_State* L)
 {
     if (!is_movie_mode())   return luaL_error(L, "Not in movie mode.");
     if (!lv)                return luaL_error(L, "Not in LiveView.");
-    if (gui_menu_shown())   return luaL_error(L, "Please close ML menu.");
+    if (gui_menu_shown())   return luaL_error(L, "Please close the menu.");
     if (!RECORDING)         return luaL_error(L, "Not recording.");
 
     movie_end();

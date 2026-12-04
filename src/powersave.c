@@ -355,7 +355,7 @@ static void idle_display_dim()
     if (backlight_mode == 0) // can't restore brightness properly in auto mode
     {
         NotifyBox(2000, "LCD brightness is automatic.\n"
-                        "ML will not dim the display.");
+                        "Magic Bulb will not dim the display.");
         return;
     }
     #endif
@@ -592,7 +592,7 @@ static struct menu_entry powersave_menus[] = {
             .priv       = &idle_rec,
             .max        = 1,
             .help       = "Powersave always works during standby; optionally also while recording.",
-            .help2      = "Other ML features may use the options below (e.g. intervalometer in LV).",
+            .help2      = "Other Magic Bulb features may use the options below (e.g. intervalometer in LV).",
         },
         #ifdef CONFIG_LCD_SENSOR
         {

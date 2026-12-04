@@ -1709,7 +1709,7 @@ struct menu_entry zebra_menus[] = {
         .max = 1,
         .update    = global_draw_display,
         .icon_type = IT_DICE,
-        .help = "When to display ML overlay graphics (zebra, histogram...)",
+        .help = "When to display Magic Bulb overlay graphics (zebra, histogram...)",
         //.essential = FOR_LIVEVIEW,
     },
     {

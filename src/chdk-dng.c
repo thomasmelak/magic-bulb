@@ -211,7 +211,7 @@ static int32_t cam_aperture[2]              = { 0, 10 };            // Aperture
 static int32_t cam_exp_bias[2]              = { 0, 96 };
 static int32_t cam_max_av[2]                = { 0, 96 };
 static int32_t cam_focal_length[2]          = { 0, 1000 };
-static char* software_ver = "Magic Lantern";
+static char* software_ver = "Magic Bulb";
 static int32_t cam_FrameRate[]          = {25000,1000};
 
 struct t_data_for_exif{

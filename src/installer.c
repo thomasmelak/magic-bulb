@@ -220,7 +220,7 @@ static void hook_on_canon_menu()
         {
             msleep(100);
             bmp_fill(COLOR_BLACK, 0, 0, 720, 480);
-            bmp_printf(FONT_LARGE, 0, 0, "Magic Lantern install");
+            bmp_printf(FONT_LARGE, 0, 0, "Magic Bulb install");
         }
     }
     else
@@ -323,21 +323,21 @@ static int install(void)
 {
     FH = fontspec_font(normal_font)->height;
     
-    bmp_printf(normal_font, 0, y, "Magic Lantern install");
+    bmp_printf(normal_font, 0, y, "Magic Bulb install");
     print_bootflags();
 
     if (!is_file("AUTOEXEC.BIN"))
     {
         bmp_printf(warning_font, 0, y+=FH, "AUTOEXEC.BIN not found!");
-        bmp_printf(warning_font, 0, y+=FH, "Please copy all ML files.");
+        bmp_printf(warning_font, 0, y+=FH, "Please copy all Magic Bulb files.");
         msleep(5000);
         return 0;
     }
 
     if (!is_dir("ML"))
     {
-        bmp_printf(warning_font, 0, y+=FH, "ML directory not found!");
-        bmp_printf(warning_font, 0, y+=FH, "Please copy all ML files.");
+        bmp_printf(warning_font, 0, y+=FH, "Magic Bulb directory not found!");
+        bmp_printf(warning_font, 0, y+=FH, "Please copy all Magic Bulb files.");
         msleep(5000);
         return 0;
     }
@@ -345,7 +345,7 @@ static int install(void)
     if (!is_dir("ML/FONTS"))
     {
         bmp_printf(warning_font, 0, y+=FH, "FONTS directory not found!");
-        bmp_printf(warning_font, 0, y+=FH, "Please copy all ML files.");
+        bmp_printf(warning_font, 0, y+=FH, "Please copy all Magic Bulb files.");
         msleep(5000);
         return 0;
     }
@@ -355,7 +355,7 @@ static int install(void)
     if (boot_flags->firmware)
     {
         bmp_printf(error_font, 0, y+=FH, "MAIN_FIRMWARE flag is DISABLED!");
-        bmp_printf(error_font, 0, y+=FH, "Please contact ML developers for a fix.");
+        bmp_printf(error_font, 0, y+=FH, "Please contact Magic Bulb developers for a fix.");
         msleep(5000);
         return 0;
     }
@@ -414,7 +414,7 @@ static int install(void)
         }
 
         bmp_printf(FONT(FONT_MED, COLOR_YELLOW, COLOR_BLACK), 0, 480 - font_med.height, 
-            "To uninstall Magic Lantern, please wait for %d seconds.  ", i
+            "To uninstall Magic Bulb, please wait for %d seconds.  ", i
         );
         info_led_blink(1,50,950);
 
@@ -429,13 +429,13 @@ static int install(void)
 static int uninstall(void)
 {
     int y = 0;
-    bmp_printf(FONT_LARGE, 0, y, "Magic Lantern uninstall");
+    bmp_printf(FONT_LARGE, 0, y, "Magic Bulb uninstall");
     print_bootflags();
 
     if (boot_flags->firmware)
     {
         bmp_printf(error_font, 0, y+=FH, "MAIN_FIRMWARE flag is DISABLED!");
-        bmp_printf(error_font, 0, y+=FH, "Please contact ML developers for a fix.");
+        bmp_printf(error_font, 0, y+=FH, "Please contact Magic Bulb developers for a fix.");
         msleep(5000);
         return 0;
     }

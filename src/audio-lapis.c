@@ -545,7 +545,7 @@ static struct menu_entry audio_menus[] = {
         .priv           = &cfg_override_audio,
         .max            = 1,
         .depends_on     = DEP_SOUND_RECORDING,
-        .help = "Override audio setting by ML",
+        .help = "Override audio setting by Magic Bulb",
     },
     {
         .name        = "Analog gain",

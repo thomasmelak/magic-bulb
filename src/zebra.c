@@ -2055,7 +2055,7 @@ static MENU_UPDATE_FUNC(global_draw_display)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Not compatible with HDMI 50p/60p.");
     #endif
     if (lv && lv_disp_mode && ZEBRAS_IN_LIVEVIEW)
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Press " INFO_BTN_NAME " (outside ML menu) to turn Canon displays off.");
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Press " INFO_BTN_NAME " (outside the menu) to turn Canon displays off.");
     if (global_draw && lv && !ZEBRAS_IN_LIVEVIEW)
     {
         MENU_SET_ENABLED(0);
@@ -2691,7 +2691,7 @@ struct menu_entry zebra_menus[] = {
         .update    = global_draw_display,
         .icon_type = IT_DICE_OFF,
         .choices = (const char *[]) {"OFF", "LiveView", "QuickReview", "ON, all modes"},
-        .help = "Enable/disable ML overlay graphics (zebra, cropmarks...)",
+        .help = "Enable/disable Magic Bulb overlay graphics (zebra, cropmarks...)",
         //.essential = FOR_LIVEVIEW,
     },
     #endif

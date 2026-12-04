@@ -3453,7 +3453,7 @@ static struct menu_entry shoot_menus[] = {
                 .max = 2,
                 .choices = CHOICES("Leave Menu", "Half Shutter", "Take a Pic"),
                 .help  = "How to trigger the intervalometer start:",
-                .help2 = "When you exit ML menu, or at camera startup.\n"
+                .help2 = "When you exit the menu, or at camera startup.\n"
                          "On half-shutter press.\n"
                          "After you take the first picture.",
 
@@ -4068,7 +4068,7 @@ static struct menu_entry expo_menus[] = {
             },
             #ifdef FEATURE_EXPO_ISO_DIGIC
             {
-                .name = "ML digital ISO",
+                .name = "Magic Bulb digital ISO",
                 .update = digic_iso_print_movie,
                 .select = digic_iso_toggle_movie,
                 .help = "ISO tweaks. Negative gain has better highlight roll-off.",
@@ -4084,7 +4084,7 @@ static struct menu_entry expo_menus[] = {
                 .priv = &iso_selection,
                 .max = 1,
                 .help = "What ISOs should be available from main menu and shortcuts.",
-                .choices = CHOICES("C 100/160x", "ML ISOs"),
+                .choices = CHOICES("C 100/160x", "Magic Bulb ISOs"),
                 .icon_type = IT_DICE,
             },
             #endif
@@ -4161,7 +4161,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Av,ISO", "ISO,Av"),
-                .help = "When you change Tv, ML adjusts Av and ISO to keep exposure.",
+                .help = "When you change Tv, Magic Bulb adjusts Av and ISO to keep exposure.",
             },
             {
                 .name = "Av  -> ",
@@ -4169,7 +4169,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Tv,ISO", "ISO,Tv"),
-                .help = "When you change Av, ML adjusts Tv and ISO to keep exposure.",
+                .help = "When you change Av, Magic Bulb adjusts Tv and ISO to keep exposure.",
             },
             {
                 .name = "ISO -> ",
@@ -4177,7 +4177,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Tv,Av", "Av,Tv"),
-                .help = "When you change ISO, ML adjusts Tv and Av to keep exposure.",
+                .help = "When you change ISO, Magic Bulb adjusts Tv and Av to keep exposure.",
             },
             MENU_EOL
         },

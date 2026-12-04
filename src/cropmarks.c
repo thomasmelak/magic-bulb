@@ -72,7 +72,7 @@ static void find_cropmarks()
     if( IS_ERROR(dirent) )
     {
         NotifyBox(2000, "ML/CROPMKS dir missing\n"
-                        "Please copy all ML files!" );
+                        "Please copy all Magic Bulb files!" );
         return;
     }
     int k = 0;

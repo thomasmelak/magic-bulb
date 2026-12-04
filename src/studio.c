@@ -27,12 +27,11 @@
 /* settings                                                           */
 /* ------------------------------------------------------------------ */
 
-static CONFIG_INT("studio.enabled", studio_enabled, 1);
 static CONFIG_INT("studio.night", studio_night, 0);
 
 int studio_is_active(void)
 {
-    return studio_enabled;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -57,12 +56,12 @@ static struct menu_entry studio_shoot_menu[1];
 static struct menu_entry studio_expo_menu[1];
 static struct menu_entry studio_focus_menu[1];
 static struct menu_entry studio_display_menu[1];
-static struct menu_entry studio_prefs_menu[2];
+static struct menu_entry studio_prefs_menu[1];
 
 static struct menu_entry * const pinned[TAB_COUNT] = {
     studio_shoot_menu, studio_expo_menu, studio_focus_menu, studio_display_menu, 0, studio_prefs_menu,
 };
-static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 2 };
+static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 1 };
 
 static const struct studio_tab tabs[TAB_COUNT] = {
     { "Shoot",         ICON_CAM,  { "Shoot", 0 } },
@@ -70,7 +69,7 @@ static const struct studio_tab tabs[TAB_COUNT] = {
     { "Focus",         ICON_AF,   { "Focus", 0 } },
     { "Display",       ICON_DISP, { "Overlay", "Display", 0 } },
     { "Video",         ICON_VID,  { "Movie", "Audio", 0 } },
-    { "Card & camera", ICON_CARD, { "Prefs", "Scripts", "Modules", "Debug", "Help", 0 } },
+    { "Card & camera", ICON_CARD, { "Prefs", "Scripts", "Modules", "Debug", 0 } },
 };
 
 /* ------------------------------------------------------------------ */
@@ -746,7 +745,7 @@ static void open_canon_menu_task(void)
 
 int handle_studio_router(struct event * event)
 {
-    if (!studio_enabled || IS_FAKE(event))
+    if (IS_FAKE(event))
         return 1;
 
     if (gui_menu_shown() || gui_state != GUISTATE_IDLE)
@@ -866,17 +865,11 @@ static struct menu_entry studio_display_menu[1] = {
         .name   = "Night red",
         .priv   = &studio_night,
         .max    = 1,
-        .help   = "Turns every Studio screen red on black, for astro.",
+        .help   = "Turns every screen red on black, for astro.",
     },
 };
 
-static struct menu_entry studio_prefs_menu[2] = {
-    {
-        .name   = "Studio interface",
-        .priv   = &studio_enabled,
-        .max    = 1,
-        .help   = "OFF brings back the classic ML menu, opened with Trash.",
-    },
+static struct menu_entry studio_prefs_menu[1] = {
     {
         .name   = "Open Canon menu",
         .select = open_canon_menu_select,

@@ -2108,7 +2108,7 @@ static struct menu_entry key_menus[] = {
                 .priv       = &lcd_sensor_shortcuts,
                 .max        = 2,
                 .choices = (const char *[]) {"OFF", "ON", "Movie"},
-                .help = "Use the LCD face sensor as an extra key in ML.",
+                .help = "Use the LCD face sensor as an extra key in Magic Bulb.",
             },
             #endif
             #ifdef FEATURE_STICKY_DOF
@@ -3641,7 +3641,7 @@ static struct menu_entry display_menus[] = {
                 .priv     = &bmp_color_scheme,
                 .max = 5,
                 .choices = (const char *[]) {"Default", "Dark", "Bright Gray", "Dark Gray", "Dark Red", "Dark Green"},
-                .help = "Color scheme for bitmap overlays (ML menus, Canon menus...)",
+                .help = "Color scheme for bitmap overlays (menus, Canon menus...)",
                 .icon_type = IT_DICE_OFF,
             },
             #endif
@@ -3680,7 +3680,7 @@ static struct menu_entry display_menus[] = {
                     .priv = &display_dont_mirror,
                     .max  = 1,
                     .choices = (const char *[]) {"Allow", "Don't allow"},
-                    .help = "Prevents display mirroring, which may reverse ML texts.",
+                    .help = "Prevents display mirroring, which may reverse Magic Bulb texts.",
                     .icon_type = IT_DISABLE_SOME_FEATURE,
                 },
             #endif
