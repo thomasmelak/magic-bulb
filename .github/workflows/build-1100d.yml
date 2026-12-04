@@ -1,0 +1,32 @@
+name: Build 1100D
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
+            python3-docutils zip
+
+      - name: Build
+        run: make -C platform/1100D.105 -j4
+
+      - name: Test Bulb & Astro script off the camera
+        run: |
+          pip install lupa
+          python3 tests/lua/sim_astroseq.py scripts/astroseq.lua
+
+      - name: Upload SD card zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: magiclantern-1100D
+          path: platform/1100D.105/build/magiclantern.zip
