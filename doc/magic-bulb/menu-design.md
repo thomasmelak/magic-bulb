@@ -50,7 +50,7 @@ The footer shows the camera's own buttons, drawn as small outline glyphs with on
 |---|---|---|---|
 | SET | circle with "SET" | Open | Edit |
 | MENU | rounded rectangle with "MENU" | Exit | Back |
-| Main dial | rounded rectangle with ridges | | Value |
+| Main dial | half coin with a ridged edge | | Value |
 | Cross keys | circle with four arrows | Move | Move |
 
 ## Behaviour
