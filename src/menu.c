@@ -31,6 +31,7 @@
 #include "lens.h"
 #include "font.h"
 #include "menu.h"
+#include "studio.h"
 #include "beep.h"
 #include "zebra.h"
 #include "focus.h"
@@ -293,6 +294,10 @@ static int get_beta_timestamp()
 }
 static int beta_should_warn()
 {
+    /* Studio has its own look and skips ML's development-snapshot notice */
+    if (studio_is_active())
+        return 0;
+
     int t = get_beta_timestamp();
     return beta_warn != t;
 }
@@ -4558,6 +4563,47 @@ void menu_entry_select(
     mod_menu_dirty = 1;
 }
 
+void menu_studio_lock(void)
+{
+    take_semaphore(menu_sem, 0);
+}
+
+void menu_studio_unlock(void)
+{
+    give_semaphore(menu_sem);
+}
+
+/* value, help and warning text for one entry, as the classic menu would show it */
+void menu_studio_entry_info(struct menu_entry * entry, struct menu_display_info * info)
+{
+    entry_default_display_info(entry, info);
+    info->x = info->y = info->x_val = 0;
+    info->can_custom_draw = 0;  /* Studio draws everything itself */
+    if (entry->update)
+    {
+        entry->update(entry, info);
+    }
+}
+
+/* change an entry the same way the classic menu does (callbacks, rounding, usage counters) */
+void menu_studio_entry_select(struct menu_entry * entry, int mode)
+{
+    struct menu * menu = entry->parent_menu;
+    if (!menu)
+        return;
+
+    take_semaphore(menu_sem, 0);
+    for (struct menu_entry * e = menu->children; e; e = e->next)
+    {
+        e->selected = (e == entry);
+    }
+    give_semaphore(menu_sem);
+
+    submenu_level = edit_mode = menu_lv_transparent_mode = 0;
+    menu_entry_select(menu, mode);
+    submenu_level = edit_mode = menu_lv_transparent_mode = 0;
+}
+
 /** Scroll side to side in the list of menus */
 static EXCLUDES(menu_sem)
 void menu_move(
@@ -4793,9 +4839,16 @@ menu_redraw_do()
         }
         //~ prev_z = z;
         
-        menus_display( menus, 0, 0 ); 
+        if (studio_is_active())
+        {
+            studio_display();
+        }
+        else
+        {
+            menus_display( menus, 0, 0 );
+        }
 
-        if (!menu_lv_transparent_mode && !SUBMENU_OR_EDIT && !junkie_mode)
+        if (!studio_is_active() && !menu_lv_transparent_mode && !SUBMENU_OR_EDIT && !junkie_mode)
         {
             if (is_menu_active("Help"))
                 menu_show_version();
@@ -5176,6 +5229,15 @@ handle_ml_menu_keys(struct event * event)
     // on some cameras, scroll events may arrive grouped; we can't handle it, so split into individual events
     if (handle_scrollwheel_fast_clicks(event)==0)
         return 0;
+
+    if (studio_is_active())
+    {
+        if (studio_handle_key(event) == 1)
+            return 1;
+        menu_redraw_full();
+        keyrepeat_ack(event->param);
+        return 0;
+    }
 
     // rack focus may override some menu keys
     if (handle_rack_focus_menu_overrides(event)==0)
@@ -5687,6 +5749,7 @@ static void menu_open()
     menu_help_active = 0;
     keyrepeat = 0;
     menu_shown = 1;
+    studio_on_menu_open();
     //~ menu_hidden_should_display_help = 0;
     if (lv)
         menu_zebras_mirror_dirty = 1;

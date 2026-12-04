@@ -58,3 +58,17 @@ The footer shows the camera's own buttons, drawn as small outline glyphs with on
 - MENU opens Home; SET opens a tab; MENU goes back one level; long-press MENU opens Canon's menu.
 - Cross keys move the cursor; the main dial changes the value under it.
 - Night red lives in the Display tab and applies to every screen, including the shooting overlays.
+
+## Phase 1 status
+
+Built in `src/studio.c`: Home, tab pages with the detail panel, the status bar and Night red. Screens rendered off the camera are in [`screens/`](screens/).
+
+Differences from this spec, for now:
+
+- **Canon's menu opens with Trash, not a long press of MENU.** The 1100D sends no event when MENU is released, so a long press can't be detected. Card & camera → Open Canon menu also opens it.
+- **Font is JetBrains Mono Bold** (owner's choice), converted to RBF at 28 and 36 px with `tools/fonts/ttf2rbf.py` and shipped as `ML/FONTS/STUDIO28.RBF` and `STUDIO36.RBF`. The 1100D screen has far fewer dots than the 720x480 overlay, so nothing is drawn below 28 px and both sizes are bold. It is a monospace font, so long names are cut sooner than with a condensed font. Licence: SIL Open Font License 1.1 (`data/fonts/studio-OFL.txt`). If the files are missing, Studio falls back to ML's stock fonts. The 64/46 px detail values are not done yet.
+- **No footer.** On the camera the key-hint footer was too small to read and cluttered the bottom of the screen, so it was removed. The detail panel says "SET to open" where it matters, and the freed space went to taller tiles and rows.
+- **The changed-from-default colour isn't shown yet.** ML entries don't record their defaults in one place.
+- **Battery percentage is an estimate** from Canon's bars, in 25% steps. `BATTERY_FULL_BARS` in `src/studio.c` assumes 3 bars when full; this needs checking on the camera.
+- **Metering and AF mode are shown but not changed yet.** Their property values on the 1100D need checking on the camera before Studio writes them. Drive mode is changed, through the same call ML already uses.
+- **Image quality, the quick screen (Q) and the shooting screen (INFO) are phase 2.**

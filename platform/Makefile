@@ -324,6 +324,7 @@ ML_SRC_OBJS_00 = \
     ico.o \
     edmac.o \
     menu.o \
+    studio.o \
     debug.o \
     rand.o \
     posix.o \

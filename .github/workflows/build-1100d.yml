@@ -25,6 +25,17 @@ jobs:
           pip install lupa
           python3 tests/lua/sim_astroseq.py scripts/astroseq.lua
 
+      - name: Test Studio screens and keys off the camera
+        run: |
+          pip install pillow
+          python3 tests/studio/render.py build/studio-screens
+
+      - name: Upload Studio screens
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-screens
+          path: build/studio-screens
+
       - name: Upload SD card zip
         uses: actions/upload-artifact@v4
         with:
