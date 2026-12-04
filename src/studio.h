@@ -20,6 +20,12 @@ void studio_on_menu_open(void);
 /* the menu is closing; returns 1 if the shooting screen took over the display */
 int studio_on_menu_close(void);
 
+/* the shooting screen is showing in place of Canon's (photo mode) */
+int studio_owns_screen(void);
+
+/* draw the shooting screen again on its next update */
+void studio_request_redraw(void);
+
 /* draws the whole Studio screen (called from the menu redraw, menu_sem not held) */
 void studio_display(void);
 

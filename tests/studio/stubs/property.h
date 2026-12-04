@@ -22,3 +22,4 @@
 #define PICQ_SMALL_FINE   0x3010200
 #define PICQ_SMALL_COARSE 0x2010200
 void prop_request_change(unsigned property, const void * addr, size_t len);
+#define SHOOTMODE_M 3

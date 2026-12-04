@@ -5665,7 +5665,11 @@ void menu_redraw_flood()
     {
         if (redraw_flood_stop) break;
         if (!menu_shown) break;
-        canon_gui_enable_front_buffer(0);
+        /* Magic Bulb keeps Canon's menu underneath hidden the whole time */
+        if (!studio_is_active())
+            canon_gui_enable_front_buffer(0);
+        else
+            canon_gui_disable_front_buffer();
         menu_redraw_full();
         msleep(20);
     }
@@ -5693,6 +5697,9 @@ static void piggyback_canon_menu()
     NotifyBoxHide();
     if (new_gui_mode != (int)CURRENT_GUI_MODE) 
     { 
+        /* hide Canon's menu before it opens, not after */
+        if (studio_is_active())
+            canon_gui_disable_front_buffer();
         start_redraw_flood();
         if (lv) bmp_off(); // mask out the underlying Canon menu :)
         SetGUIRequestMode(new_gui_mode); msleep(200); 

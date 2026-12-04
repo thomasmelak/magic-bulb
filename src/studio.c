@@ -1336,13 +1336,23 @@ static const char * metering_name(void)
 
 static const char * af_name(void)
 {
+    /* the lens switch wins over the AF mode */
+    char mf[8] = "";
+    lvinfo_get_value("AF/MF", mf, sizeof(mf));
+    if (streq(mf, "MF"))
+        return "Manual";
+
+    static char raw[12];
     switch (af_mode)
     {
         case 0:  return "One Shot";
         case 1:  return "AI Servo";
         case 2:  return "AI Focus";
         case 3:  return "Manual";
-        default: return "?";
+        default:
+            /* a value not seen yet: show it, so it can be added */
+            snprintf(raw, sizeof(raw), "AF %d", af_mode);
+            return raw;
     }
 }
 
@@ -1559,6 +1569,9 @@ static void draw_ec_scale(struct studio_colors * k, int y, int sel)
         round_rect_outline(16, y - 6, 688, 76, 14, k->cursor, k->panel);
 
     int cy = y + 24;
+    /* exposure compensation; the 1100D ignores it in M, so it's dimmed there */
+    int manual = (shooting_mode == SHOOTMODE_M);
+    text(FS, 18, cy - 15, 50, FONT_ALIGN_LEFT, k->dim, bg, "EV");
     fill_rect(x0, cy, x1 - x0, 2, k->dim);
     for (int t = -9; t <= 9; t++)
     {
@@ -1577,7 +1590,7 @@ static void draw_ec_scale(struct studio_colors * k, int y, int sel)
     int t = COERCE(ec_thirds(), -9, 9);
     int mx = x0 + (x1 - x0) * (t + 9) / 18;
     for (int r = 0; r < 12; r++)
-        fill_rect(mx - 12 + r, cy - 24 + r, 25 - 2 * r, 1, k->accent);
+        fill_rect(mx - 12 + r, cy - 24 + r, 25 - 2 * r, 1, manual ? k->dim : k->accent);
 }
 
 static void draw_shoot_layout(struct studio_colors * k, int cursor)
@@ -1625,9 +1638,13 @@ static void draw_quick(struct studio_colors * k)
  * Canon keeps drawing it off screen (its front buffer is held), and the
  * shooting screen is drawn in its place. Called from the shoot task. */
 static int shoot_screen_owned = 0;
+static volatile int splash_showing = 0;   /* the startup screen owns the display */
 
 void studio_shoot_screen_tick(int show)
 {
+    if (splash_showing)
+        return;
+
     static int hide_since = 0;
     if (!show)
     {
@@ -1690,6 +1707,16 @@ void studio_shoot_screen_tick(int show)
         draw_shoot_layout(&k, -1);
         frame_end();
     )
+}
+
+int studio_owns_screen(void)
+{
+    return shoot_screen_owned && !lv && !gui_menu_shown();
+}
+
+void studio_request_redraw(void)
+{
+    shoot_screen_redraw = 1;
 }
 
 int studio_on_menu_close(void)
@@ -1761,28 +1788,48 @@ void studio_draw_lv_bars(int top, int bottom)
 /* shows the startup screen once the camera's own screen is up */
 static void studio_splash_task()
 {
-    for (int i = 0; i < 100 && !(DISPLAY_IS_ON && gui_state == GUISTATE_IDLE); i++)
-        msleep(50);
+    splash_showing = 1;
 
-    if (!DISPLAY_IS_ON || gui_menu_shown())
+    /* Canon draws its INFO screen the moment the display turns on. Hold
+     * its front buffer from the start (and keep holding it: Canon's start-up
+     * may release it), with the logo already drawn, so the logo is the
+     * first thing on the screen. */
+    int drawn = 0;
+    for (int t = 0; t < 6000 && !gui_menu_shown(); t += 20)
+    {
+        canon_gui_disable_front_buffer();
+        if (!drawn)
+        {
+            BMP_LOCK( frame_begin(); studio_draw_splash(); frame_end(); )
+            drawn = 1;
+        }
+        if (DISPLAY_IS_ON && gui_state == GUISTATE_IDLE)
+            break;
+        msleep(20);
+    }
+
+    /* Canon may have cleared the overlay while starting; same pixels, so no flash */
+    if (!gui_menu_shown())
+        BMP_LOCK( frame_begin(); studio_draw_splash(); frame_end(); )
+
+    for (int t = 0; t < 1500 && !gui_menu_shown(); t += 20)
+    {
+        canon_gui_disable_front_buffer();
+        msleep(20);
+    }
+
+    splash_showing = 0;
+
+    if (gui_menu_shown())
         return;
 
-    /* hold Canon's screen so it can't draw over the logo, draw it once */
-    canon_gui_disable_front_buffer();
-    BMP_LOCK(
-        frame_begin();
-        studio_draw_splash();
-        frame_end();
-    )
-    for (int t = 0; t < 1500 && !gui_menu_shown(); t += 50)
-        msleep(50);
-
     /* in photo mode the shooting screen takes over without Canon's screen in between */
-    if (!lv && display_idle() && !gui_menu_shown())
+    if (!lv && display_idle())
     {
+        shoot_screen_redraw = 1;
         studio_shoot_screen_tick(1);
     }
-    else if (!gui_menu_shown())
+    else
     {
         canon_gui_enable_front_buffer(1);
     }

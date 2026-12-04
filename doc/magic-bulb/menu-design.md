@@ -78,6 +78,7 @@ Differences from this spec, for now:
 - **Shooting screen** replaces Canon's INFO screen in photo mode: mode badge, shutter / aperture / ISO in large type, the exposure scale, and chips for WB, picture style, quality, drive, metering, focus, ALO and free space. Canon keeps drawing its own screen off screen (its front buffer is held) and Magic Bulb redraws only when a value changes. ![shooting](screens/shooting.png)
 - **Quick screen** (Q): the same layout with a cursor. Arrows move, the main dial changes the setting. SET also changes the setting. Canon's Q screen is never opened. ![quick](screens/quick-ec.png)
 - **Live View bars**: the top and bottom info bars use the Studio colours and the smooth font. ![bars](screens/lv-bars.png)
+- **No histogram, waveform or vectorscope boxes.** They cluttered Live View and showed through the menu.
 - **Startup screen**: the logo, the name, and a copyright line with the year from the camera clock. It is drawn once, off screen, and hands over straight to the shooting screen. ![startup](screens/startup.png)
 
 ## Canon screens

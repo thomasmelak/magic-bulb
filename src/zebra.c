@@ -3716,8 +3716,9 @@ int should_draw_bottom_graphs()
 
 void draw_histogram_and_waveform(int allow_play)
 {
-    /* Magic Bulb's own screens cover photo mode and the menu; ML's histogram would show through */
-    if (studio_is_active() && (!lv || gui_menu_shown())) return;
+    /* Magic Bulb has its own screens; the old histogram, waveform and
+     * vectorscope boxes cluttered Live View and showed through the menu */
+    if (studio_is_active()) return;
 
     if (menu_active_and_not_hidden()) return;
     if (!get_global_draw()) return;
@@ -3890,6 +3891,10 @@ void _redraw_do()
     extern int ml_started;
     if (!ml_started) return;
     if (gui_menu_shown()) { menu_redraw(); return; }
+
+    /* Magic Bulb's shooting screen is up: redrawing Canon's dialog would
+     * open its front buffer and flash Canon's screen; redraw ours instead */
+    if (studio_owns_screen()) { studio_request_redraw(); return; }
 
 BMP_LOCK (
 
