@@ -1,0 +1,326 @@
+<title>Camera menu look</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Inter:wght@500;600;700&family=Barlow:wght@500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review for one person choosing a look
+   IDEA the back of the camera: each mockup sits in an LCD bezel at the real 720x480 squeezed to 4:3
+   PICTURE the live menu screen, large, driven by cross-key buttons like the camera
+   COLOUR aluminium ground, black ink, orange pointer for page controls (precision instrument)
+   TYPE Geist for the page; Inter, Barlow Condensed, JetBrains Mono inside the screens
+   LAYOUT laptop: big LCD left, spec column right, then quick + shooting screens side by side, then compare strip; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0e0f11,#ececee);--mute:light-dark(#55585e,#9a9da3);--panel:light-dark(#f7f7f8,#1d1e21);--edge:light-dark(#cfd1d5,#2e3034);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(22px,3.4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 8px}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:0 0 8px}
+h3{font-size:18px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px}
+.lede{color:var(--mute);max-width:62ch}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:end}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.seg{display:flex;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{font:500 15px Geist,sans-serif;color:var(--ink);background:none;border:0;padding:0 16px;min-height:44px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--edge)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tog{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);cursor:pointer;user-select:none}
+.tog input{accent-color:var(--acc);width:18px;height:18px;margin:0}
+.stage{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;margin-top:22px}
+.lcd{background:#0b0b0c;border-radius:16px;padding:clamp(8px,1.4vw,16px);box-shadow:inset 0 0 0 1px #2a2b2e}
+.scr{position:relative;aspect-ratio:4/3;background:#000;overflow:hidden;border-radius:3px}
+.scr svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scr svg text{white-space:pre}
+.sun .scr svg{filter:brightness(1.3) contrast(.5) saturate(.55)}
+.sun .scr::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.62),rgba(255,255,255,.2) 55%,rgba(255,255,255,.38))}
+.pad{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.pad button{min-width:48px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:600 16px Geist,sans-serif;cursor:pointer}
+.pad button:hover{border-color:var(--acc)}
+.pad button:active{background:var(--acc);color:#fff}
+.pad span{color:var(--mute);font-size:14px;margin-left:6px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:20px}
+.spec{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:15px}
+.spec td{padding:7px 0;border-top:1px solid var(--edge);vertical-align:top}
+.spec td:first-child{color:var(--mute);width:44%;padding-right:10px}
+.meter{display:flex;gap:3px;margin-top:5px}
+.meter i{display:block;width:18px;height:6px;border-radius:2px;background:var(--edge)}
+.meter i.on{background:var(--acc)}
+.sw{display:flex;flex-wrap:wrap;gap:10px}
+.sw div{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute)}
+.sw b{width:22px;height:22px;border-radius:5px;border:1px solid var(--edge);display:inline-block}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:28px}
+.cap{font-size:15px;color:var(--mute);margin-top:10px}
+.cap b{color:var(--ink);font-weight:600}
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:14px}
+.cmp button{all:unset;cursor:pointer;display:block;border-radius:18px;padding:6px;border:2px solid transparent}
+.cmp button[aria-pressed=true]{border-color:var(--acc)}
+.cmp button:focus-visible{outline:2px solid var(--acc)}
+.cmp .n{display:block;font-weight:600;margin:8px 4px 0}
+.cmp .s{display:block;font-size:14px;color:var(--mute);margin:0 4px 4px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 32px;margin-top:10px}
+.rules p{color:var(--mute);font-size:15px}
+.rule{border-top:1px solid var(--edge)}
+@media(max-width:1000px){.cmp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.head{grid-template-columns:minmax(0,1fr)}.ctrls{justify-content:flex-start}}
+@media(max-width:600px){.pair,.cmp{grid-template-columns:minmax(0,1fr)}.seg button{padding:0 11px}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Camera menu look</h1>
+      <p class="lede">Four directions for the new menu, quick screen and shooting screen, drawn at the 1100D's real 720×480 overlay and squeezed to the 4:3 LCD the way the camera shows it. D is new: Field and Darkroom combined, styled after Hasselblad's X system.</p>
+    </div>
+    <div class="ctrls">
+      <div class="seg" id="dirs" role="group" aria-label="Direction"></div>
+      <label class="tog" id="nightL"><input type="checkbox" id="night"> Night red</label>
+      <label class="tog"><input type="checkbox" id="sun"> Sunlight glare</label>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="lcd"><div class="scr" id="menu" aria-label="Menu mockup"></div></div>
+      <div class="pad">
+        <button id="kl" aria-label="Previous tab">◀</button>
+        <button id="ku" aria-label="Row up">▲</button>
+        <button id="kd" aria-label="Row down">▼</button>
+        <button id="kr" aria-label="Next tab">▶</button>
+        <button id="kset" aria-label="SET">SET</button>
+        <button id="kmenu" aria-label="MENU">MENU</button>
+        <span>Cross keys move like on the camera; in D, SET opens a tab and MENU goes back home. Arrow keys, Enter and Esc work too.</span>
+      </div>
+    </div>
+    <div class="card" id="info"></div>
+  </div>
+
+  <div class="pair">
+    <div><div class="lcd"><div class="scr" id="quick"></div></div><p class="cap"><b>Q button.</b> The ten settings from the plan; the dial changes the highlighted one.</p></div>
+    <div><div class="lcd"><div class="scr" id="shoot"></div></div><p class="cap"><b>INFO, info screen.</b> Live View over a night sky, with histogram and exposure bar.</p></div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Side by side</h2>
+  <p class="lede">The same menu page in each direction. Tap one to load it above.</p>
+  <div class="cmp" id="cmp"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Same in every direction</h2>
+  <div class="rules">
+    <div class="rule"><h3>One set of keys</h3><p>Cross keys move, dial changes the value, SET opens or confirms, MENU goes back. Long-press MENU still opens Canon's menu.</p></div>
+    <div class="rule"><h3>Accent means changed</h3><p>A value that differs from its default is drawn in the accent colour, so you can scan a tab for what you've touched.</p></div>
+    <div class="rule"><h3>Stock palette only</h3><p>Every colour maps to Magic Lantern's built-in 8-bit palette (black, white, greys, yellow, orange, red, dark red), so no palette hacking on DIGIC IV.</p></div>
+    <div class="rule"><h3>Squeezed pixels</h3><p>The 720×480 overlay is shown on a 4:3 panel, so each pixel is about 11% narrower than tall. The mockups draw it that way so widths are honest.</p></div>
+  </div>
+</div></div>
+
+<script>
+{
+const TH={
+ A:{name:'A · Rail',short:'Rail',font:'Inter',bg:'#000',ink:'#ececec',dim:'#8c8c8c',acc:'#ffd400',selBg:'#ffffff',selInk:'#000',tile:'#1a1a1a',edge:'#1a1a1a',rowPx:26,rows:8,qBig:60,qVal:30,qLab:18,
+  pitch:'Closest to a modern camera menu. A rail of icons keeps all six tabs in view, eight rows fit on a page, and the cursor is a solid white bar.',
+  spec:[['Rows per page','8'],['Fonts','One proportional font loaded from the card']],out:4,night:2,
+  sw:[['#000','Black'],['#ffffff','White'],['#1a1a1a','Grey 10%'],['#8c8c8c','Grey 55%'],['#ffd400','Yellow']]},
+ B:{name:'B · Field',short:'Field',font:'Barlow Condensed',bg:'#000',ink:'#fff',dim:'#bdbdbd',acc:'#ffd400',selBg:'#ffd400',selInk:'#000',tile:'#000',edge:'#5a5a5a',rowPx:32,rows:5,qBig:74,qVal:38,qLab:20,
+  pitch:'Built for sun and cold hands. Five rows, the biggest type, pure white on black and a yellow cursor you find at a glance.',
+  spec:[['Rows per page','5, scrolls'],['Fonts','One condensed font loaded from the card']],out:5,night:1,
+  sw:[['#000','Black'],['#ffffff','White'],['#5a5a5a','Grey 35%'],['#ffd400','Yellow']]},
+ C:{name:'C · Darkroom',short:'Darkroom',font:'JetBrains Mono',bg:'#000',ink:'#d42020',dim:'#7a1414',acc:'#ff4a3a',selBg:'#4a0808',selInk:'#ff4a3a',tile:'#000',edge:'#4a0808',rowPx:22,rows:8,qBig:52,qVal:26,qLab:16,
+  pitch:'Red on black for astro nights, so your eyes stay dark-adapted. Monospace like ML’s built-in font, with a detail pane showing the value and its neighbours.',
+  spec:[['Rows per page','8'],['Fonts','ML’s built-in font, no extra memory']],out:1,night:5,
+  sw:[['#000','Black'],['#d42020','Red'],['#7a1414','Dark red'],['#4a0808','Deep red']]}
+};
+const TABS=[
+ {k:'Shoot',ic:'cam',it:[['Image quality','RAW+L',0,'RAW plus large fine JPEG on every shot.',['RAW','RAW+L','L fine','M fine']],['Drive mode','Single',0,'Continuous shoots about 3 frames a second.',['Single','Continuous','2s timer','10s timer']],['Self-timer','Off',0,'',['Off','2s','10s']],['Flash','Off',0,'Built-in flash fires only when on.',['Off','On','Red-eye']],['Bulb & Astro','20 x 2\'00"',1,'A 20-frame sequence with dark frames.',[]],['Intervalometer','Off',0,'A picture every set interval.',['Off','5s','30s','1 min']],['HDR bracketing','Off',0,'Frames around the metered exposure.',['Off','3 x 2EV','5 x 1EV']]]},
+ {k:'Exposure',ic:'exp',it:[['ISO','800',0,'Higher ISO, brighter image, more noise.',['400','800','1600','3200']],['Shutter','30"',0,'Past 30" use Bulb in the Shoot tab.',['15"','20"','30"','BULB']],['Aperture','f/2.8',0,'Smaller number, more light.',['f/2','f/2.8','f/4','f/5.6']],['Exposure comp.','-1 1/3',1,'Darker than the meter suggests.',['-1 2/3','-1 1/3','-1','-2/3']],['Metering','Evaluative',0,'Reads the whole frame.',['Evaluative','Partial','Center']],['Auto ISO','Off',0,'Camera picks ISO within your limits.',['Off','100-1600','100-3200']],['ETTR','Off',0,'As bright as possible without clipping.',['Off','On']],['Dual ISO','100/800',1,'Two ISOs in one RAW for more range.',['Off','100/800','100/1600']]]},
+ {k:'Focus',ic:'af',it:[['AF mode','One Shot',0,'',['One Shot','AI Focus','AI Servo']],['AF point','Center',0,'',['Auto','Center']],['Focus peaking','On',1,'Outlines sharp edges in Live View.',['Off','On']],['Magnify','10x',0,'Zoom for the magnify button.',['5x','10x']],['Trap focus','Off',0,'Fires when the subject is sharp.',['Off','On']]]},
+ {k:'Display',ic:'disp',it:[['Overlays','Clean',0,'What INFO shows first.',['Clean','Info','Full']],['Zebras','Off',0,'Stripes over blown highlights.',['Off','On']],['Histogram','RAW',1,'',['Off','JPEG','RAW']],['Cropmarks','Phi grid',1,'Loaded from the card.',[]],['Screen brightness','4',0,'',['3','4','5']],['Night red mode','Off',0,'Turns every screen red.',['Off','On']]]},
+ {k:'Video',ic:'vid',it:[['Movie size','1280x720',0,'',[]],['Bitrate','CBR 1.4x',1,'',[]],['Audio','Auto',0,'',['Auto','Manual','Off']],['Frame rate','30 fps',0,'',['25 fps','30 fps']]]},
+ {k:'Card & camera',ic:'card',it:[['Format card','Keep software',0,'Erases photos, keeps magic-bulb.',[]],['File naming','IMG_',0,'',[]],['Date and time','04 Dec 2026',0,'',[]],['Battery','78%',0,'',[]],['Shutter count','18,402',0,'',[]],['About','magic-bulb 0.1',0,'',[]]]}
+];
+const S={d:'D',tab:1,row:1,home:true,night:false};
+const ORDER=['D','A','B','C'];
+const DD={isD:1,name:'D · Studio',short:'Studio',font:'Barlow Condensed',bg:'#000',ink:'#fff',dim:'#9a9a9a',acc:'#ff6a13',selBg:'#ff6a13',selInk:'#000',tile:'#1f1f1f',edge:'#1f1f1f',panel:'#1f1f1f',tick:'#9a9a9a',rx:12,rowPx:30,qBig:74,qVal:38,qLab:20,
+  pitch:'Field\u2019s big type and Darkroom\u2019s detail pane, styled after Hasselblad\u2019s X system: a home page of large icon tiles, soft grey panels and an orange cursor like their shutter button. Tick Night red to see the same screens for astro.',
+  spec:[['Home','Six large tiles, one per tab'],['Rows per page','5, plus a detail pane'],['Fonts','One condensed font loaded from the card']],out:5,night:2,
+  sw:[['#000','Black'],['#ffffff','White'],['#1f1f1f','Grey 12%'],['#9a9a9a','Grey 60%'],['#ff6a13','Orange']]};
+const DN=Object.assign({},DD,{isNight:1,ink:'#d42020',dim:'#7a1414',acc:'#ff4a3a',selBg:'#5a0a0a',selInk:'#ff4a3a',tile:'#140202',edge:'#140202',panel:'#140202',tick:'#7a1414',out:1,night:5,
+  pitch:'The same Studio layout with Night red on: every screen drops to red on black so your eyes stay dark-adapted under the stars. One switch in the Display tab.',
+  sw:[['#000','Black'],['#d42020','Red'],['#7a1414','Dark red'],['#5a0a0a','Deep red']]});
+Object.defineProperty(TH,'D',{get:()=>S.night?DN:DD});
+try{const v=localStorage.getItem('menuLookDir2');if(TH[v])S.d=v}catch(e){}
+const x=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const T=(px,py,s,c,txt,o)=>`<text x="${px}" y="${py}" font-size="${s}" fill="${c}"${o||''}>${x(txt)}</text>`;
+const svg=(th,body)=>`<svg viewBox="0 0 720 480" preserveAspectRatio="none" font-family="${th.font},monospace"><rect width="720" height="480" fill="${th.bg}"/>${body}</svg>`;
+const ICON={cam:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7l2-3h4l2 3"/><circle cx="12" cy="14" r="4"/>',exp:c=>`<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="${c}"/>`,af:c=>`<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="2.5" fill="${c}"/>`,disp:'<rect x="2" y="4" width="20" height="14" rx="1"/><path d="M6 21h12M6 9h8M6 13h12"/>',vid:'<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>',card:'<path d="M6 2h9l5 5v15H6z"/><path d="M9 5v3M12 5v3M15 5v3"/>'};
+const ic=(n,cx,cy,s,c)=>{const g=ICON[n];return `<g transform="translate(${cx-s/2} ${cy-s/2}) scale(${s/24})" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round">${typeof g=='function'?g(c):g}</g>`};
+const chev=(px,py,c)=>`<path d="M${px} ${py-8}l-8 8 8 8z M${px+10} ${py-8}l8 8-8 8z" fill="${c}"/>`;
+const help=it=>it[3]||'SET to change, MENU to go back.';
+const batt=(px,py,c)=>`<rect x="${px}" y="${py}" width="34" height="16" rx="2" fill="none" stroke="${c}" stroke-width="2"/><rect x="${px+34}" y="${py+5}" width="3" height="6" fill="${c}"/><rect x="${px+4}" y="${py+4}" width="20" height="8" fill="${c}"/>`;
+
+function menuA(th,tab,row){
+  const t=TABS[tab];let b=`<rect width="80" height="480" fill="#1a1a1a"/>`;
+  TABS.forEach((q,i)=>{const cy=40+i*64;if(i===tab)b+=`<rect x="8" y="${cy-26}" width="64" height="52" rx="6" fill="#fff"/>`;b+=ic(q.ic,40,cy,30,i===tab?'#000':'#8c8c8c')});
+  b+=T(104,38,26,th.ink,t.k,' font-weight="700"')+T(656,36,20,th.dim,'M  412',' text-anchor="end"')+batt(668,21,th.dim);
+  t.it.slice(0,8).forEach((it,i)=>{const y=52+i*46,s=i===row;
+    if(s)b+=`<rect x="92" y="${y}" width="616" height="42" rx="4" fill="${th.selBg}"/>`;
+    b+=T(108,y+30,26,s?th.selInk:th.ink,it[0],' font-weight="500"');
+    b+=T(s?660:696,y+30,26,s?th.selInk:(it[2]?th.acc:'#fff'),it[1],' text-anchor="end" font-weight="600"');
+    if(s)b+=chev(676,y+21,th.selInk)});
+  b+=`<rect x="80" y="424" width="640" height="56" fill="#0d0d0d"/>`+T(104,459,20,th.dim,help(t.it[row]));
+  return svg(th,b);
+}
+function menuB(th,tab,row){
+  const t=TABS[tab],n=t.it.length,off=Math.max(0,Math.min(row-2,n-5));
+  let b=T(22,48,38,'#fff',t.k,' font-weight="700"');
+  TABS.forEach((q,i)=>{const cx=384+i*56;if(i===tab)b+=`<rect x="${cx-24}" y="10" width="48" height="48" rx="6" fill="${th.acc}"/>`;b+=ic(q.ic,cx,34,30,i===tab?'#000':'#bdbdbd')});
+  b+=`<rect x="0" y="66" width="720" height="2" fill="#5a5a5a"/>`;
+  t.it.slice(off,off+5).forEach((it,j)=>{const i=j+off,y=74+j*68,s=i===row;
+    if(s)b+=`<rect x="8" y="${y}" width="696" height="64" rx="6" fill="${th.selBg}"/>`;
+    b+=T(24,y+44,34,s?'#000':'#fff',it[0],' font-weight="600"');
+    b+=T(s?660:690,y+45,40,s?'#000':(it[2]?th.acc:'#fff'),it[1],' text-anchor="end" font-weight="700"');
+    if(s)b+=chev(674,y+32,'#000')});
+  if(n>5){const h=340*5/n;b+=`<rect x="710" y="${74+340*off/n}" width="6" height="${h}" rx="3" fill="#5a5a5a"/>`}
+  b+=`<rect x="0" y="420" width="720" height="2" fill="#5a5a5a"/>`+T(24,462,26,'#fff',help(t.it[row]),' font-weight="500"');
+  return svg(th,b);
+}
+function wrap(s,n){const w=s.split(' '),o=[];let l='';w.forEach(q=>{if((l+' '+q).trim().length>n){o.push(l.trim());l=q}else l+=' '+q});if(l.trim())o.push(l.trim());return o}
+function menuC(th,tab,row){
+  const t=TABS[tab],it=t.it[row];
+  let b=T(16,38,26,th.acc,t.k.toUpperCase(),' font-weight="700"');
+  TABS.forEach((q,i)=>b+=`<rect x="${560+i*24}" y="22" width="14" height="14" fill="${i===tab?th.ink:'none'}" stroke="${th.ink}" stroke-width="2"/>`);
+  b+=`<rect x="16" y="52" width="688" height="2" fill="${th.dim}"/>`;
+  t.it.slice(0,8).forEach((q,i)=>{const y=64+i*42,s=i===row;
+    if(s)b+=`<rect x="12" y="${y}" width="424" height="38" fill="${th.selBg}"/><rect x="12" y="${y}" width="5" height="38" fill="${th.acc}"/>`;
+    b+=T(28,y+27,22,s?th.acc:th.ink,q[0]);
+    b+=T(428,y+27,22,s?th.acc:(q[2]?th.acc:th.dim),q[1],' text-anchor="end"')});
+  b+=`<rect x="452" y="64" width="2" height="334" fill="${th.dim}"/>`;
+  b+=T(476,98,18,th.dim,it[0])+T(476,166,it[1].length>8?36:56,th.acc,it[1],' font-weight="700"');
+  const o=it[4],k=o.indexOf(it[1]);
+  if(o.length&&k>-1){const nb=[o[k-1],o[k],o[k+1]];nb.forEach((v,j)=>{if(v)b+=T(476+j*80,214,18,j===1?th.acc:th.dim,j===1?'['+v+']':v)})}
+  else b+=T(476,214,18,th.dim,'SET to open');
+  wrap(help(it),20).forEach((l,j)=>b+=T(476,268+j*26,18,th.ink,l));
+  b+=`<rect x="16" y="412" width="688" height="2" fill="${th.dim}"/>`+T(16,452,18,th.dim,'SET edit   MENU back   DIAL value   INFO help');
+  return svg(th,b);
+}
+function keys(th,list){
+  const c=th.dim,y=450;let px=24,b='';
+  const G={
+    pad:q=>[`<circle cx="${q+15}" cy="${y}" r="14" fill="none" stroke="${c}" stroke-width="2"/><circle cx="${q+15}" cy="${y}" r="4" fill="none" stroke="${c}" stroke-width="2"/><path d="M${q+15} ${y-12}l-4 5h8zM${q+15} ${y+12}l-4-5h8zM${q+3} ${y}l5-4v8zM${q+27} ${y}l-5-4v8z" fill="${c}"/>`,30],
+    set:q=>[`<circle cx="${q+15}" cy="${y}" r="14" fill="none" stroke="${c}" stroke-width="2"/>`+T(q+15,y+4,11,c,'SET',' text-anchor="middle" font-weight="700"'),30],
+    menu:q=>[`<rect x="${q}" y="${y-12}" width="50" height="24" rx="6" fill="none" stroke="${c}" stroke-width="2"/>`+T(q+25,y+5,14,c,'MENU',' text-anchor="middle" font-weight="700"'),50],
+    dial:q=>[`<path d="M${q} ${y+9}A16 16 0 0 1 ${q+32} ${y+9}Z" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`+[20,40,60,80,100,120,140,160].map(d=>{const t=d*Math.PI/180,cx=q+16,cy=y+9;return `<line x1="${(cx-Math.cos(t)*10).toFixed(1)}" y1="${(cy-Math.sin(t)*10).toFixed(1)}" x2="${(cx-Math.cos(t)*16).toFixed(1)}" y2="${(cy-Math.sin(t)*16).toFixed(1)}" stroke="${c}" stroke-width="2"/>`}).join(''),32]};
+  list.forEach(([g,l])=>{const [m,w]=G[g](px);b+=m+T(px+w+8,y+7,20,c,l,' font-weight="600"');px+=w+8+l.length*10+28});
+  return b;
+}
+function menuD(th,tab,row,home){
+  let b='';const st=T(590,40,20,th.dim,'M  412',' text-anchor="end"')+batt(604,25,th.dim)+T(704,40,20,th.dim,'78%',' text-anchor="end" font-weight="600"');
+  if(home){
+    b+=T(24,42,30,th.ink,'Menu',' font-weight="700"')+st;
+    TABS.forEach((q,i)=>{const px=16+(i%3)*232,py=62+Math.floor(i/3)*172,s=i===tab;
+      b+=`<rect x="${px}" y="${py}" width="224" height="164" rx="16" fill="${s?th.selBg:th.panel}"/>`;
+      b+=ic(q.ic,px+112,py+64,60,s?th.selInk:th.ink);
+      b+=T(px+112,py+138,28,s?th.selInk:th.ink,q.k,' text-anchor="middle" font-weight="600"')});
+    b+=keys(th,[['set','Open'],['menu','Exit'],['pad','Move']]);
+    return svg(th,b);
+  }
+  const t=TABS[tab],it=t.it[row],n=t.it.length,off=Math.max(0,Math.min(row-2,n-5));
+  b+=`<path d="M30 26l-10 12 10 12" fill="none" stroke="${th.dim}" stroke-width="3"/>`+T(44,48,34,th.ink,t.k,' font-weight="700"')+st;
+  t.it.slice(off,off+5).forEach((q,j)=>{const i=j+off,y=72+j*68,s=i===row;
+    if(s)b+=`<rect x="8" y="${y}" width="432" height="62" rx="10" fill="${th.selBg}"/>`;
+    b+=T(24,y+42,30,s?th.selInk:th.ink,q[0],' font-weight="600"');
+    b+=T(424,y+43,32,s?th.selInk:(q[2]?th.acc:th.ink),q[1],' text-anchor="end" font-weight="700"')});
+  if(n>5)b+=`<rect x="444" y="${72+336*off/n}" width="4" height="${336*5/n}" rx="2" fill="${th.dim}"/>`;
+  b+=`<rect x="456" y="72" width="248" height="336" rx="14" fill="${th.panel}"/>`+T(476,108,20,th.dim,it[0],' font-weight="600"');
+  const L=it[1].length;b+=T(476,176,L>9?34:L>6?46:64,th.acc,it[1],' font-weight="700"');
+  const o=it[4],k=o.indexOf(it[1]);let y=222;
+  if(o.length&&k>-1){[o[k-1],o[k],o[k+1]].forEach((v,j)=>{if(v)b+=T(476,y+j*28,22,j===1?th.ink:th.dim,(j===1?'> ':'  ')+v,j===1?' font-weight="700"':'')});y+=96}
+  else{b+=T(476,y,22,th.dim,'SET to open');y+=40}
+  wrap(help(it),22).slice(0,3).forEach((l,j)=>b+=T(476,y+j*26,20,th.ink,l));
+  b+=keys(th,[['set','Edit'],['menu','Back'],['dial','Value'],['pad','Move']]);
+  return svg(th,b);
+}
+function shootD(th){
+  let b=scene();if(th.isNight)b+=`<rect width="720" height="480" fill="#e02020" style="mix-blend-mode:multiply"/>`;
+  b+=`<rect x="270" y="239" width="180" height="2" fill="${th.ink}" opacity=".7"/><circle cx="360" cy="240" r="9" fill="none" stroke="${th.ink}" stroke-width="2" opacity=".7"/><rect x="359" y="210" width="2" height="16" fill="${th.ink}" opacity=".7"/>`;
+  b+=`<rect x="16" y="14" width="52" height="40" rx="8" fill="${th.panel}" opacity=".9"/>`+T(42,44,30,th.ink,'M',' text-anchor="middle" font-weight="700"')+T(84,44,24,th.ink,'RAW+L',' font-weight="600"')+T(588,44,24,th.ink,'[412]',' text-anchor="end" font-weight="700"')+batt(600,29,th.ink)+T(704,44,24,th.ink,'78%',' text-anchor="end" font-weight="700"');
+  b+=`<rect x="560" y="66" width="144" height="76" rx="8" fill="#000" opacity=".6"/>`+hist(568,74,128,60,th.ink,'none');
+  b+=`<rect y="410" width="720" height="70" fill="#000"/>`+T(22,462,46,th.acc,'30"',' font-weight="700"')+T(124,462,46,th.ink,'f/2.8',' font-weight="700"')+T(244,462,46,th.ink,'ISO 800',' font-weight="700"')+T(434,462,46,th.ink,'-1 1/3',' font-weight="700"')+T(700,458,22,th.dim,'DUAL ISO',' text-anchor="end" font-weight="600"');
+  return `<svg viewBox="0 0 720 480" preserveAspectRatio="none" font-family="${th.font},monospace">${b}</svg>`;
+}
+const MENU={A:menuA,B:menuB,C:menuC,D:(th,t,r)=>menuD(th,t,r,S.home)};
+
+function quick(th){
+  const sel=th===TH.C?'C':'', isB=th===TH.B;let b='';
+  const tile=(px,py,w,h,l,v,s,big)=>{
+    b+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" rx="${th.rx??(th===TH.C?0:6)}" fill="${s?th.selBg:th.tile}" stroke="${s&&th!==TH.A?th.acc:th.edge}" stroke-width="2"/>`;
+    b+=T(px+14,py+28,th.qLab,s?th.selInk:th.dim,l,isB?' font-weight="600"':'');
+    b+=T(px+14,py+h-20,big?th.qBig:th.qVal,s?th.selInk:th.ink,v,' font-weight="700"')};
+  [['Shutter','30"'],['Aperture','f/2.8'],['ISO','800']].forEach((q,i)=>tile(16+i*232,14,224,132,q[0],q[1],i===2,1));
+  const X=v=>420+v*90;
+  b+=T(16,216,th.qLab,th.dim,'Exp. comp.');
+  for(let i=-9;i<=9;i++){const v=i/3,m=i%3===0;b+=`<rect x="${X(v)-1}" y="${m?178:184}" width="2" height="${m?20:12}" fill="${th.tick||(th===TH.C?th.dim:'#9a9a9a')}"/>`;if(m)b+=T(X(v),172,16,th.tick||(th===TH.C?th.dim:'#9a9a9a'),(v>0?'+':'')+v,' text-anchor="middle"')}
+  b+=`<path d="M${X(-4/3)} 200l-10 16h20z" fill="${th.acc}"/>`+T(X(-4/3)+16,216,18,th.acc,'-1 1/3',' font-weight="700"');
+  [['White balance','Daylight'],['Picture style','Neutral'],['Drive','Single'],['AF mode','One Shot'],['Metering','Evaluative'],['Quality','RAW+L']].forEach((q,i)=>tile(16+(i%3)*232,236+Math.floor(i/3)*120,224,112,q[0],q[1],0,0));
+  return svg(th,b);
+}
+function scene(){
+  let s=11,r=()=>(s=s*16807%2147483647)/2147483647,st='';
+  for(let i=0;i<170;i++){const px=r()*720,py=r()*330,z=r();st+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(z*z*1.8+.4).toFixed(2)}" fill="#fff" opacity="${(.35+z*.6).toFixed(2)}"/>`}
+  return `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03050c"/><stop offset="1" stop-color="#1c2744"/></linearGradient><radialGradient id="mw"><stop offset="0" stop-color="#c9c3e6" stop-opacity=".32"/><stop offset="1" stop-color="#c9c3e6" stop-opacity="0"/></radialGradient></defs><rect width="720" height="480" fill="url(#sk)"/><ellipse cx="380" cy="190" rx="420" ry="70" fill="url(#mw)" transform="rotate(-28 380 190)"/>${st}<path d="M0 360L70 318 130 342 210 276 290 330 350 300 430 352 520 290 600 336 660 312 720 330V480H0z" fill="#0a0d16"/><path d="M0 410L90 384 180 400 300 370 420 402 540 380 640 398 720 386V480H0z" fill="#040508"/>`;
+}
+function hist(px,py,w,h,c,fill){let p=`M${px} ${py+h}`;for(let i=0;i<=40;i++){const v=Math.exp(-((i-11)**2)/40)*.9+Math.exp(-((i-24)**2)/60)*.25;p+=`L${px+i*w/40} ${(py+h-v*h).toFixed(1)}`}return `<path d="${p}L${px+w} ${py+h}z" fill="${fill}" stroke="${c}" stroke-width="2"/>`}
+function shoot(th){
+  if(th.isD)return shootD(th);
+  let b=scene();const k=th.font;
+  if(th===TH.A){
+    b+=[240,480].map(v=>`<rect x="${v}" y="0" width="1" height="480" fill="#fff" opacity=".25"/>`).join('')+[160,320].map(v=>`<rect x="0" y="${v}" width="720" height="1" fill="#fff" opacity=".25"/>`).join('');
+    b+=`<rect width="720" height="40" fill="#000" opacity=".55"/>`+T(16,29,22,'#fff','M',' font-weight="700"')+T(52,29,20,'#ccc','RAW+L')+T(612,29,20,'#ccc','412')+batt(660,12,'#ccc');
+    b+=`<rect x="568" y="52" width="140" height="70" fill="#000" opacity=".55"/>`+hist(574,58,128,58,'#ddd','rgba(255,255,255,.35)');
+    b+=`<rect y="428" width="720" height="52" fill="#000" opacity=".6"/>`+T(18,464,28,'#fff','30"',' font-weight="700"')+T(110,464,28,'#fff','f/2.8',' font-weight="700"')+T(218,464,28,'#fff','ISO 800',' font-weight="700"');
+    for(let i=-3;i<=3;i++)b+=`<rect x="${470+i*30}" y="452" width="2" height="${i?10:16}" fill="#ddd"/>`;
+    b+=`<path d="M${470-40} 466l-7 10h14z" fill="${th.acc}"/>`+T(580,464,24,th.acc,'DUAL ISO',' font-weight="700"');
+  }else if(th===TH.B){
+    b+=T(18,48,44,'#fff','M',' font-weight="700"')+`<rect x="600" y="16" width="104" height="40" rx="6" fill="#000"/>`+T(652,46,30,'#fff','[412]',' text-anchor="middle" font-weight="700"');
+    b+=`<rect x="560" y="72" width="144" height="76" fill="#000"/>`+hist(568,80,128,60,'#fff','none');
+    b+=`<rect y="410" width="720" height="70" fill="#000"/>`+T(18,462,46,th.acc,'30"',' font-weight="700"')+T(120,462,46,'#fff','f/2.8',' font-weight="700"')+T(240,462,46,'#fff','ISO 800',' font-weight="700"')+T(430,462,46,'#fff','-1 1/3',' font-weight="700"');
+    b+=T(612,458,24,'#bdbdbd','RAW+L',' font-weight="600"');
+  }else{
+    b+=`<rect width="720" height="480" fill="#e02020" style="mix-blend-mode:multiply"/>`;
+    b+=T(16,32,20,th.ink,'M  RAW+L')+T(704,32,20,th.ink,'[412]  BAT 78%',' text-anchor="end"');
+    b+=hist(580,52,124,52,th.dim,'none');
+    b+=T(16,460,24,th.ink,'30"  f/2.8  ISO800  EC-1 1/3')+T(704,460,20,th.dim,'NIGHT',' text-anchor="end"');
+  }
+  return `<svg viewBox="0 0 720 480" preserveAspectRatio="none" font-family="${k},monospace">${b}</svg>`;
+}
+
+const $=id=>document.getElementById(id);
+const dots=n=>'<span class="meter">'+[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')+'</span>';
+const mm=px=>(px*41.1/480).toFixed(1)+' mm';
+function render(){
+  const th=TH[S.d];
+  $('nightL').hidden=S.d!=='D';
+  $('dirs').innerHTML=ORDER.map(k=>`<button aria-pressed="${k===S.d}" data-d="${k}">${x(TH[k].name)}</button>`).join('');
+  $('menu').innerHTML=MENU[S.d](th,S.tab,S.row);
+  $('quick').innerHTML=quick(th);
+  $('shoot').innerHTML=shoot(th);
+  $('info').innerHTML=`<h2>${x(th.name)}</h2><p>${x(th.pitch)}</p><table class="spec"><tr><td>Row text on the LCD</td><td>${th.rowPx} px, about ${mm(th.rowPx)} tall</td></tr>${th.spec.map(r=>`<tr><td>${x(r[0])}</td><td>${x(r[1])}</td></tr>`).join('')}<tr><td>Outdoors in sun</td><td>${dots(th.out)}</td></tr><tr><td>Under the stars</td><td>${dots(th.night)}</td></tr></table><h3>Palette</h3><div class="sw">${th.sw.map(s=>`<div><b style="background:${s[0]}"></b>${x(s[1])}</div>`).join('')}</div><p class="cap" style="margin-top:14px">Ratings are my read of each look; the real test is the camera in daylight.</p>`;
+  $('cmp').innerHTML=ORDER.map(k=>`<button aria-pressed="${k===S.d}" data-d="${k}"><div class="lcd"><div class="scr">${MENU[k](TH[k],S.tab,S.row)}</div></div><span class="n">${x(TH[k].name)}</span><span class="s">${x(TH[k].pitch.split('.')[0])}.</span></button>`).join('');
+}
+function pick(d){S.d=d;try{localStorage.setItem('menuLookDir2',d)}catch(e){}render()}
+function move(dt,dr){const n=TABS.length;if(S.d==='D'&&S.home){S.tab=(S.tab+dt+dr*3+n*2)%n;S.row=0;render();return}if(dt){S.tab=(S.tab+dt+n)%n;S.row=0}if(dr){const m=TABS[S.tab].it.length;S.row=(S.row+dr+m)%m}render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b)pick(b.dataset.d)});
+const setK=()=>{if(S.d==='D'&&S.home){S.home=false;S.row=0;render()}},menuK=()=>{if(S.d==='D'&&!S.home){S.home=true;render()}};
+$('kset').onclick=setK;$('kmenu').onclick=menuK;
+$('night').onchange=e=>{S.night=e.target.checked;render()};
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('button,input'))setK();if(e.key==='Escape')menuK()});
+$('kl').onclick=()=>move(-1,0);$('kr').onclick=()=>move(1,0);$('ku').onclick=()=>move(0,-1);$('kd').onclick=()=>move(0,1);
+document.addEventListener('keydown',e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(m&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();move(...m)}});
+$('sun').onchange=e=>document.body.classList.toggle('sun',e.target.checked);
+render();
+}
+</script>
