@@ -14,4 +14,8 @@
 #define IS_ML_PTR(p) ((uintptr_t)(p) > 0x1000 && (intptr_t)(p) != -1)
 #define INIT_FUNC(name, func) void (*studio_host_init)(void) = (void (*)(void)) func
 void msleep(int ms);
+#define TASK_CREATE(name, entry, arg, prio, stack) void (*studio_host_task)(void) = (void (*)(void)) entry
+#define DISPLAY_IS_ON 1
+void redraw(void);
+int gui_menu_shown(void);
 void run_in_separate_task(void * routine, int argument);

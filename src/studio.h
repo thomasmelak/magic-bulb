@@ -1,5 +1,5 @@
 /** \file
- * Studio: the magic-bulb interface that replaces the Canon and ML menus.
+ * Studio: the Magic Bulb interface that replaces the Canon and ML menus.
  *
  * Studio draws its own Home screen and tab pages, but the settings
  * themselves are still ML menu entries, so every ML feature and module
@@ -25,5 +25,11 @@ int studio_handle_key(struct event * event);
 
 /* key router outside the menu: MENU opens Studio, Trash opens Canon's menu */
 int handle_studio_router(struct event * event);
+
+/* Magic Bulb logo, s = height of the mark in pixels */
+void studio_draw_logo(int cx, int cy, int s, int glass, int metal, int bg);
+
+/* full-screen startup screen */
+void studio_draw_splash(void);
 
 #endif

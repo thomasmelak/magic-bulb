@@ -4865,7 +4865,9 @@ menu_redraw_do()
             draw_beta_warning();
         
         #ifdef CONFIG_CONSOLE
-        console_draw_from_menu();
+        /* the debug console is see-through and would show behind the Studio screens */
+        if (!studio_is_active())
+            console_draw_from_menu();
         #endif
 
         if (DOUBLE_BUFFERING)

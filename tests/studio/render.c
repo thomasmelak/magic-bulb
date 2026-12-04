@@ -30,6 +30,7 @@ void run_in_separate_task(void * routine, int argument) { (void) routine; (void)
 void gui_stop_menu(void) { menu_open = 0; }
 void gui_open_menu(void) { menu_open = 1; }
 int gui_menu_shown(void) { return menu_open; }
+void redraw(void) {}
 void fake_simple_button(int bgmt) { printf("fake button %d\n", bgmt); }
 void lens_set_drivemode(int dm) { drive_mode = dm; }
 char * get_shootmode_name_short(int mode) { (void) mode; return "M"; }
@@ -295,6 +296,7 @@ int main(int argc, char ** argv)
     if (handle_studio_router(&menu_press) != 0 || !gui_menu_shown()) { printf("FAIL: MENU did not open Studio\n"); return 1; }
     studio_on_menu_open();
 
+    studio_draw_splash(); snprintf(path, sizeof(path), "%s/startup.pgm", out); save(path);
     studio_display(); snprintf(path, sizeof(path), "%s/home.pgm", out); save(path);
     key(BGMT_PRESS_RIGHT);
     studio_display(); snprintf(path, sizeof(path), "%s/home-exposure.pgm", out); save(path);

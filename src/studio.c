@@ -22,6 +22,7 @@
 #include "lens.h"
 #include "shoot.h"
 #include "studio.h"
+#include "zebra.h"
 
 /* ------------------------------------------------------------------ */
 /* settings                                                           */
@@ -402,6 +403,57 @@ static void draw_status(struct studio_colors * k)
 
     snprintf(buf, sizeof(buf), "%d", avail_shot);
     text(FS, 590, 21, 200, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
+}
+
+/* ------------------------------------------------------------------ */
+/* logo and startup screen                                            */
+/* ------------------------------------------------------------------ */
+
+/* Magic Bulb logo: a bulb with a four-point star in the glass.
+ * s is the height of the whole mark, (cx, cy) its centre. */
+void studio_draw_logo(int cx, int cy, int s, int glass, int metal, int bg)
+{
+    int top = cy - s / 2;
+    int r = s * 31 / 100;               /* glass radius */
+    int gy = top + r;                   /* glass centre */
+
+    fill_circle(cx, gy, r, glass);
+
+    /* neck: tapers from the glass to the screw base */
+    int n0 = gy + r * 70 / 100, n1 = top + s * 76 / 100;
+    for (int y = n0; y < n1; y++)
+    {
+        int h0 = r * 71 / 100, h1 = s * 17 / 100;    /* starts at the glass's own width there */
+        int half = h0 - (h0 - h1) * (y - n0) / MAX(n1 - n0, 1);
+        fill_rect(cx - half, y, 2 * half, 1, glass);
+    }
+
+    /* screw base: two bands and the contact */
+    int bw = s * 34 / 100, bh = MAX(s * 6 / 100, 3), gap = MAX(s * 2 / 100, 2);
+    int y = n1 + gap;
+    fill_round_rect(cx - bw / 2, y, bw, bh, bh / 2, metal);
+    y += bh + gap;
+    fill_round_rect(cx - bw / 2, y, bw, bh, bh / 2, metal);
+    y += bh + gap;
+    fill_round_rect(cx - bw / 4, y, bw / 2, bh, bh / 2, metal);
+
+    /* four-point star in the glass */
+    int L = r * 62 / 100;
+    for (int d = -L; d <= L; d++)
+    {
+        int w = MAX((L - ABS(d)) * 2 / 9, 1);
+        fill_rect(cx - w, gy + d, 2 * w + 1, 1, bg);    /* vertical spike */
+        fill_rect(cx + d, gy - w, 1, 2 * w + 1, bg);    /* horizontal spike */
+    }
+}
+
+void studio_draw_splash(void)
+{
+    load_fonts();
+    fill_rect(0, 0, 720, 480, COLOR_BLACK);
+    studio_draw_logo(360, 180, 230, COLOR_ORANGE, COLOR_GRAY(60), COLOR_BLACK);
+    text(FL, 360, 324, 600, FONT_ALIGN_CENTER, COLOR_WHITE, COLOR_BLACK, "Magic Bulb");
+    text(FS, 360, 380, 600, FONT_ALIGN_CENTER, COLOR_GRAY(60), COLOR_BLACK, "Canon EOS 1100D");
 }
 
 /* ------------------------------------------------------------------ */
@@ -878,6 +930,24 @@ static struct menu_entry studio_prefs_menu[1] = {
     },
 };
 
+/* shows the startup screen once the camera's own screen is up */
+static void studio_splash_task()
+{
+    for (int i = 0; i < 100 && !(DISPLAY_IS_ON && gui_state == GUISTATE_IDLE); i++)
+        msleep(50);
+
+    if (!DISPLAY_IS_ON || gui_menu_shown())
+        return;
+
+    /* Canon redraws its shooting screen on its own schedule, so keep drawing */
+    for (int t = 0; t < 1500 && !gui_menu_shown(); t += 100)
+    {
+        studio_draw_splash();
+        msleep(100);
+    }
+    redraw();
+}
+
 static void studio_init()
 {
     menu_add("Shoot",   studio_shoot_menu,   COUNT(studio_shoot_menu));
@@ -888,3 +958,5 @@ static void studio_init()
 }
 
 INIT_FUNC(__FILE__, studio_init);
+
+TASK_CREATE("splash_task", studio_splash_task, 0, 0x1e, 0x1000);
