@@ -17,13 +17,16 @@ int studio_is_active(void);
 /* called by menu.c when the menu opens, to start on Home */
 void studio_on_menu_open(void);
 
+/* the menu is closing; returns 1 if the shooting screen took over the display */
+int studio_on_menu_close(void);
+
 /* draws the whole Studio screen (called from the menu redraw, menu_sem not held) */
 void studio_display(void);
 
 /* key handler while Studio is on screen; returns 0 if the event was used */
 int studio_handle_key(struct event * event);
 
-/* key router outside the menu: MENU opens Studio, Trash opens Canon's menu */
+/* key router outside the menu: MENU, Q, SET, DISP and the cross keys open Magic Bulb's screens */
 int handle_studio_router(struct event * event);
 
 /* Magic Bulb logo, s = height of the mark in pixels */

@@ -22,7 +22,16 @@
 /* ---------------- globals the stubs declare ---------------- */
 
 int battery_level_bars = 2, avail_shot = 412, shooting_mode = 3, drive_mode = 0;
-int metering_mode = 3, af_mode = 0, gui_state = 0;
+int metering_mode = 3, af_mode = 0, gui_state = 0, pic_quality = 0x3010000;
+void prop_request_change(unsigned property, const void * addr, size_t len)
+{
+    int v = *(const int *) addr; (void) len;
+    if (property == 0x80000002) metering_mode = v;
+    if (property == 0x80000004) af_mode = v;
+    if (property == 0x8000002f) pic_quality = v;
+}
+void display_on(void) {}
+void display_off(void) {}
 static int menu_open = 0;
 const char * fonts_dir = "data/fonts";
 const char * studio_fonts_dir = 0;
@@ -34,6 +43,8 @@ void gui_open_menu(void) { menu_open = 1; studio_on_menu_open(); }
 int gui_menu_shown(void) { return menu_open; }
 void redraw(void) {}
 int get_ms_clock(void) { return 0; }
+int lv = 0;
+int display_idle(void) { return 1; }
 void fake_simple_button(int bgmt) { printf("fake button %d\n", bgmt); }
 void lens_set_drivemode(int dm) { drive_mode = dm; }
 char * get_shootmode_name_short(int mode) { (void) mode; return "M"; }
@@ -444,8 +455,30 @@ int main(int argc, char ** argv)
     memset(fb, 50, sizeof(fb));
     studio_draw_lv_bars(1, 1); snprintf(path, sizeof(path), "%s/lv-bars.pgm", out); save(path);
 
+    /* no route into Canon's menu: Trash passes through untouched */
     struct event trash = { .param = BGMT_TRASH };
-    if (handle_studio_router(&trash) != 0) { printf("FAIL: Trash was not routed to Canon's menu\n"); return 1; }
+    if (handle_studio_router(&trash) != 1) { printf("FAIL: Trash was taken by the router\n"); return 1; }
+
+    /* cross keys in photo mode open the Quick screen on that setting */
+    struct event up = { .param = BGMT_PRESS_UP };
+    if (handle_studio_router(&up) != 0 || !gui_menu_shown()) { printf("FAIL: up did not open Quick\n"); return 1; }
+    key(BGMT_Q);
+    struct event right = { .param = BGMT_PRESS_RIGHT };
+    handle_studio_router(&right);
+    /* Focus is selected: SET changes it here, never opens Canon's Q screen */
+    key(BGMT_PRESS_SET);
+    if (af_mode != 1) { printf("FAIL: SET did not change AF mode (%d)\n", af_mode); return 1; }
+    key(BGMT_PRESS_LEFT);                           /* -> Metering */
+    key(BGMT_WHEEL_RIGHT);
+    if (metering_mode != 4) { printf("FAIL: dial did not change metering (%d)\n", metering_mode); return 1; }
+    key(BGMT_PRESS_LEFT); key(BGMT_PRESS_LEFT);     /* -> Quality */
+    key(BGMT_WHEEL_LEFT);
+    if (pic_quality != 0x4060000) { printf("FAIL: dial did not change quality (%x)\n", pic_quality); return 1; }
+    /* unknown values are left alone */
+    pic_quality = 0x1234;
+    key(BGMT_WHEEL_RIGHT);
+    if (pic_quality != 0x1234) { printf("FAIL: unknown quality was overwritten\n"); return 1; }
+    key(BGMT_Q);
 
     printf("OK\n");
     return 0;

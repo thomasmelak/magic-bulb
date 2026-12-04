@@ -5780,6 +5780,11 @@ static void menu_close()
     menu_lv_transparent_mode = 0;
     
     close_canon_menu();
+
+    /* back to the shooting screen without Canon's screen in between */
+    if (studio_is_active() && studio_on_menu_close())
+        return;
+
     canon_gui_enable_front_buffer(0);
 
     #ifdef FEATURE_VRAM_RGBA

@@ -23,6 +23,7 @@
  */
 
 #include "zebra.h"
+#include "studio.h"
 #include "vectorscope.h"
 #include "electronic_level.h"
 #include "dryos.h"
@@ -3715,6 +3716,8 @@ int should_draw_bottom_graphs()
 
 void draw_histogram_and_waveform(int allow_play)
 {
+    /* Magic Bulb's own screens cover photo mode and the menu; ML's histogram would show through */
+    if (studio_is_active() && (!lv || gui_menu_shown())) return;
 
     if (menu_active_and_not_hidden()) return;
     if (!get_global_draw()) return;

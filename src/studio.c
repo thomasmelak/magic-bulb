@@ -24,6 +24,7 @@
 #include "studio.h"
 #include "zebra.h"
 #include "lvinfo.h"
+#include "powersave.h"
 
 #ifndef STUDIO_HOST
 #include "fio-ml.h"
@@ -79,12 +80,11 @@ static struct menu_entry studio_shoot_menu[1];
 static struct menu_entry studio_expo_menu[1];
 static struct menu_entry studio_focus_menu[1];
 static struct menu_entry studio_display_menu[1];
-static struct menu_entry studio_prefs_menu[1];
 
 static struct menu_entry * const pinned[TAB_COUNT] = {
-    studio_shoot_menu, studio_expo_menu, studio_focus_menu, studio_display_menu, 0, studio_prefs_menu,
+    studio_shoot_menu, studio_expo_menu, studio_focus_menu, studio_display_menu, 0, 0,
 };
-static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 1 };
+static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 0 };
 
 static const struct studio_tab tabs[TAB_COUNT] = {
     { "Shoot",         ICON_CAM,  { "Shoot", 0 } },
@@ -118,16 +118,45 @@ static int home_sel = 0;
 static struct menu_entry * rows[MAX_ROWS];
 static int row_count = 0;
 
+/* year from the camera clock, for the copyright line */
+static int current_year(void)
+{
+#ifndef STUDIO_HOST
+    struct tm now;
+    LoadCalendarFromRTC(&now);
+    int year = now.tm_year + 1900;
+    if (year >= 2024 && year < 2100)
+        return year;
+#endif
+    return 2026;
+}
+
+/* draw a whole screen off screen, then show it at once (no half-drawn frames) */
+static void frame_begin(void)
+{
+#ifndef STUDIO_HOST
+    bmp_draw_to_idle(1);
+#endif
+}
+
+static void frame_end(void)
+{
+#ifndef STUDIO_HOST
+    bmp_draw_to_idle(0);
+    bmp_idle_copy(1, 0);
+#endif
+}
+
 /* ------------------------------------------------------------------ */
 /* shooting screen and Quick screen                                   */
 /* ------------------------------------------------------------------ */
 
 /* The shooting screen replaces Canon's INFO screen in photo mode. The
  * Quick screen (Q button) is the same layout with a cursor: the dial
- * changes the selected setting. Settings Magic Bulb can't change yet
- * (quality, metering, AF) open Canon's own Q screen with SET. */
+ * changes the selected setting. Every setting is changed by Magic Bulb
+ * itself; Canon's own Q screen is never opened. */
 
-enum { QK_MENU, QK_EC, QK_DRIVE, QK_CANON, QK_INFO };
+enum { QK_MENU, QK_EC, QK_DRIVE, QK_QUALITY, QK_METERING, QK_AF, QK_ALO, QK_INFO };
 
 struct quick_item
 {
@@ -146,11 +175,11 @@ static const struct quick_item quick_items[] = {
     { "Exposure", QK_EC,    0, 0, 0 },
     { "WB",       QK_MENU,  "Expo", "White Balance", "White Balance" },
     { "Style",    QK_MENU,  "Expo", "Picture Style", 0 },
-    { "Quality",  QK_CANON, 0, 0,                    "Pic Quality" },
+    { "Quality",  QK_QUALITY, 0, 0,                  "Pic Quality" },
     { "Drive",    QK_DRIVE, 0, 0, 0 },
-    { "Metering", QK_CANON, 0, 0, 0 },
-    { "Focus",    QK_CANON, 0, 0, 0 },
-    { "ALO",      QK_CANON, 0, 0,                    "ALO/HTP" },
+    { "Metering", QK_METERING, 0, 0, 0 },
+    { "Focus",    QK_AF,    0, 0, 0 },
+    { "ALO",      QK_ALO,   0, 0,                    "ALO/HTP" },
     { "Card",     QK_INFO,  0, 0,                    "Free space" },
 };
 #define QUICK_COUNT COUNT(quick_items)
@@ -161,12 +190,14 @@ static const int quick_rows[4][2] = { { 0, 3 }, { 3, 4 }, { 4, 8 }, { 8, 12 } };
 static int quick_mode = 0;      /* the menu is showing the Quick screen */
 static int quick_pending = 0;   /* Q was pressed; the next menu open is Quick */
 static int quick_sel = 0;
+static int shoot_screen_redraw = 0;  /* draw the shooting screen again on the next tick */
 
 struct studio_colors;
 static void draw_quick(struct studio_colors * k);
 static void quick_change(int delta);
 static void quick_move_row(int dir);
-static void open_canon_q_task(void);
+static void metering_change(int delta);
+static void af_change(int delta);
 
 void studio_on_menu_open(void)
 {
@@ -715,6 +746,10 @@ void studio_draw_splash(void)
     studio_draw_logo(360, 180, 230, COLOR_ORANGE, COLOR_GRAY(60), COLOR_BLACK);
     text(FL, 360, 324, 600, FONT_ALIGN_CENTER, COLOR_WHITE, COLOR_BLACK, "Magic Bulb");
     text(FS, 360, 380, 600, FONT_ALIGN_CENTER, COLOR_GRAY(60), COLOR_BLACK, "Canon EOS 1100D");
+
+    char copy[48];
+    snprintf(copy, sizeof(copy), "\xa9 %d Thomas Melak", current_year());
+    text(FS, 360, 430, 600, FONT_ALIGN_CENTER, COLOR_GRAY(45), COLOR_BLACK, copy);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1019,10 +1054,7 @@ static int quick_handle_key(struct event * event)
             return 0;
 
         case BGMT_PRESS_SET:
-            if (quick_items[quick_sel].kind == QK_CANON)
-                run_in_separate_task(open_canon_q_task, 0);
-            else
-                quick_change(1);
+            quick_change(1);
             return 0;
 
         case BGMT_UNPRESS_SET:
@@ -1107,18 +1139,15 @@ int studio_handle_key(struct event * event)
 }
 
 /* ------------------------------------------------------------------ */
-/* key router: owns MENU and Trash outside the menu                   */
+/* key router: buttons that would open Canon's screens                */
 /* ------------------------------------------------------------------ */
 
-static void open_canon_menu_task(void)
+static void open_quick(int sel)
 {
-    if (gui_menu_shown())
-    {
-        gui_stop_menu();
-        msleep(300);
-    }
-    /* a fake MENU press passes the router untouched */
-    fake_simple_button(BGMT_MENU);
+    if (sel >= 0)
+        quick_sel = sel;
+    quick_pending = 1;
+    gui_open_menu();
 }
 
 int handle_studio_router(struct event * event)
@@ -1136,21 +1165,43 @@ int handle_studio_router(struct event * event)
         return 0;
     }
 
-    /* Q opens Magic Bulb's Quick screen (Canon's stays reachable from it) */
-    if (event->param == BGMT_Q)
+    /* Q opens Magic Bulb's Quick screen instead of Canon's.
+     * In Live View the 1100D sends a second code for Q. */
+    if (event->param == BGMT_Q
+    #ifdef BGMT_Q_ALT_
+        || event->param == BGMT_Q_ALT_
+    #endif
+    )
     {
-        quick_pending = 1;
-        gui_open_menu();
+        open_quick(-1);
         return 0;
     }
 
-    /* The 1100D sends no event when MENU is released, so a long press
-     * can't be detected. Trash (unused while shooting) opens Canon's
-     * menu instead; in playback Trash still deletes as usual. */
-    if (event->param == BGMT_TRASH)
+    /* Live View keeps its own use of the other buttons (moving the AF point) */
+    if (lv)
+        return 1;
+
+    /* In photo mode Canon's cross keys and SET open its own setting
+     * screens; open the Quick screen on the same setting instead. */
+    switch (event->param)
     {
-        fake_simple_button(BGMT_MENU);
-        return 0;
+        case BGMT_PRESS_UP:     open_quick(2); return 0;   /* ISO */
+        case BGMT_PRESS_DOWN:   open_quick(4); return 0;   /* WB */
+        case BGMT_PRESS_LEFT:   open_quick(7); return 0;   /* drive */
+        case BGMT_PRESS_RIGHT:  open_quick(9); return 0;   /* AF */
+        case BGMT_PRESS_SET:    open_quick(-1); return 0;
+        case BGMT_UNPRESS_SET:  return 0;
+
+        /* DISP: Canon cycles its own screens; Magic Bulb turns the screen off and on */
+        case BGMT_INFO:
+            if (DISPLAY_IS_ON)
+                display_off();
+            else
+            {
+                display_on();
+                shoot_screen_redraw = 1;
+            }
+            return 0;
     }
 
     return 1;
@@ -1159,11 +1210,6 @@ int handle_studio_router(struct event * event)
 /* ------------------------------------------------------------------ */
 /* Studio's own menu entries                                          */
 /* ------------------------------------------------------------------ */
-
-static MENU_SELECT_FUNC(open_canon_menu_select)
-{
-    run_in_separate_task(open_canon_menu_task, 0);
-}
 
 /* Drive mode: ML already changes this property safely (lens_set_drivemode) */
 static const int drive_values[] = {
@@ -1197,8 +1243,16 @@ static MENU_UPDATE_FUNC(drive_update)
         MENU_SET_VALUE("Other (%d)", drive_mode);
 }
 
-/* Metering and AF mode are shown but not changed yet: their values on
- * the 1100D need checking on the camera before writing them. */
+static MENU_SELECT_FUNC(metering_select)
+{
+    metering_change(delta);
+}
+
+static MENU_SELECT_FUNC(af_mode_select)
+{
+    af_change(delta);
+}
+
 static MENU_UPDATE_FUNC(metering_update)
 {
     switch (metering_mode)
@@ -1208,18 +1262,18 @@ static MENU_UPDATE_FUNC(metering_update)
         case 5:  MENU_SET_VALUE("Center"); break;
         default: MENU_SET_VALUE("%d", metering_mode); break;
     }
-    MENU_SET_HELP("Shown only for now. Change it with Canon's Q screen.");
 }
 
 static MENU_UPDATE_FUNC(af_mode_update)
 {
     switch (af_mode)
     {
-        case AF_MODE_ONE_SHOT:     MENU_SET_VALUE("One Shot"); break;
-        case AF_MODE_MANUAL_FOCUS: MENU_SET_VALUE("Manual"); break;
-        default:                   MENU_SET_VALUE("%d", af_mode); break;
+        case 0:  MENU_SET_VALUE("One Shot"); break;
+        case 1:  MENU_SET_VALUE("AI Servo"); break;
+        case 2:  MENU_SET_VALUE("AI Focus"); break;
+        case 3:  MENU_SET_VALUE("Manual"); MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Set the lens switch to AF first."); break;
+        default: MENU_SET_VALUE("%d", af_mode); break;
     }
-    MENU_SET_HELP("Shown only for now. Change it with Canon's Q screen.");
 }
 
 static struct menu_entry studio_shoot_menu[1] = {
@@ -1234,16 +1288,18 @@ static struct menu_entry studio_shoot_menu[1] = {
 static struct menu_entry studio_expo_menu[1] = {
     {
         .name   = "Metering",
+        .select = metering_select,
         .update = metering_update,
-        .icon_type = IT_ALWAYS_ON,
+        .help   = "Evaluative, partial or center-weighted.",
     },
 };
 
 static struct menu_entry studio_focus_menu[1] = {
     {
         .name   = "AF mode",
+        .select = af_mode_select,
         .update = af_mode_update,
-        .icon_type = IT_ALWAYS_ON,
+        .help   = "One Shot, AI Servo or AI Focus.",
     },
 };
 
@@ -1253,15 +1309,6 @@ static struct menu_entry studio_display_menu[1] = {
         .priv   = &studio_night,
         .max    = 1,
         .help   = "Turns every screen red on black, for astro.",
-    },
-};
-
-static struct menu_entry studio_prefs_menu[1] = {
-    {
-        .name   = "Open Canon menu",
-        .select = open_canon_menu_select,
-        .icon_type = IT_ACTION,
-        .help   = "Canon's own menu, for sensor cleaning or firmware update.",
     },
 };
 
@@ -1291,9 +1338,11 @@ static const char * af_name(void)
 {
     switch (af_mode)
     {
-        case AF_MODE_ONE_SHOT:     return "One Shot";
-        case AF_MODE_MANUAL_FOCUS: return "Manual";
-        default:                   return "AI";
+        case 0:  return "One Shot";
+        case 1:  return "AI Servo";
+        case 2:  return "AI Focus";
+        case 3:  return "Manual";
+        default: return "?";
     }
 }
 
@@ -1355,14 +1404,97 @@ static void ec_change(int delta)
     lens_set_ae(ae);
 }
 
-static void open_canon_q_task(void)
+/* ------------------------------------------------------------------ */
+/* settings Canon only offered on its own screens                     */
+/* ------------------------------------------------------------------ */
+
+/* Only values Canon itself uses on this generation of cameras are ever
+ * written, and only when the current value is one of them; anything
+ * unexpected is left alone instead of guessed. */
+
+static int value_index(const int * values, int n, int v)
 {
-    if (gui_menu_shown())
-    {
-        gui_stop_menu();
-        msleep(300);
-    }
-    fake_simple_button(BGMT_Q);
+    for (int i = 0; i < n; i++)
+        if (values[i] == v)
+            return i;
+    return -1;
+}
+
+/* next value in the list, or -1 if the current one isn't known */
+static int cycle_value(const int * values, int n, int current, int delta)
+{
+    int i = value_index(values, n, current);
+    return i < 0 ? -1 : values[MOD(i + delta, n)];
+}
+
+static const int metering_values[] = { 3, 4, 5 };   /* evaluative, partial, center */
+
+static const int af_values[] = { 0, 1, 2 };         /* One Shot, AI Servo, AI Focus */
+
+static const int quality_values[] = {
+    PICQ_LARGE_FINE, PICQ_LARGE_COARSE, PICQ_MED_FINE, PICQ_MED_COARSE,
+    PICQ_SMALL_FINE, PICQ_SMALL_COARSE, PICQ_RAW_JPG_LARGE_FINE, PICQ_RAW,
+};
+
+
+#ifndef STUDIO_HOST
+/* ALO is a small buffer (actual and chosen setting, M-mode flag);
+ * keep a copy so a change writes back exactly what Canon gave us */
+static uint8_t alo_buf[16];
+static unsigned alo_len = 0;
+PROP_HANDLER(PROP_ALO)
+{
+    alo_len = MIN(len, sizeof(alo_buf));
+    memcpy(alo_buf, buf, alo_len);
+}
+
+/* registered so their length is known when quality is written */
+PROP_HANDLER(PROP_PIC_QUALITY2) {}
+PROP_HANDLER(PROP_PIC_QUALITY3) {}
+#endif
+
+static void set_int_prop(unsigned prop, int v)
+{
+    prop_request_change(prop, &v, 4);
+}
+
+static void metering_change(int delta)
+{
+    int v = cycle_value(metering_values, COUNT(metering_values), metering_mode, delta);
+    if (v >= 0)
+        set_int_prop(PROP_METERING_MODE, v);
+}
+
+static void af_change(int delta)
+{
+    /* manual focus is set on the lens switch */
+    int v = cycle_value(af_values, COUNT(af_values), af_mode, delta);
+    if (v >= 0)
+        set_int_prop(PROP_AF_MODE, v);
+}
+
+static void quality_change(int delta)
+{
+    int v = cycle_value(quality_values, COUNT(quality_values), pic_quality, delta);
+    if (v < 0)
+        return;
+    set_int_prop(PROP_PIC_QUALITY, v);
+    set_int_prop(PROP_PIC_QUALITY2, v);
+    set_int_prop(PROP_PIC_QUALITY3, v);
+}
+
+static void alo_change(int delta)
+{
+#ifndef STUDIO_HOST
+    if (alo_len < 2 || alo_buf[1] > ALO_OFF)
+        return;
+    uint8_t b[16];
+    memcpy(b, alo_buf, alo_len);
+    b[0] = b[1] = MOD(b[1] + delta, 4);
+    prop_request_change(PROP_ALO, b, alo_len);
+#else
+    (void) delta;
+#endif
 }
 
 static void quick_change(int delta)
@@ -1386,6 +1518,10 @@ static void quick_change(int delta)
             lens_set_drivemode(drive_values[i]);
             break;
         }
+        case QK_QUALITY:  quality_change(delta);  break;
+        case QK_METERING: metering_change(delta); break;
+        case QK_AF:       af_change(delta);       break;
+        case QK_ALO:      alo_change(delta);      break;
     }
 }
 
@@ -1492,18 +1628,38 @@ static int shoot_screen_owned = 0;
 
 void studio_shoot_screen_tick(int show)
 {
+    static int hide_since = 0;
     if (!show)
     {
-        if (shoot_screen_owned)
-        {
-            shoot_screen_owned = 0;
+        if (!shoot_screen_owned)
+            return;
+
+        /* screen off (DISP): keep holding it, nothing to give back */
+        if (!DISPLAY_IS_ON && !lv && !gui_menu_shown())
+            return;
+
+        /* a moment away from idle (half-press, a shot being saved) should
+         * not let Canon's screen flash in; give it back only after 600 ms.
+         * The menu and Live View take over right away. */
+        int now = get_ms_clock();
+        if (!hide_since)
+            hide_since = now;
+        if (!lv && !gui_menu_shown() && now - hide_since < 600)
+            return;
+
+        hide_since = 0;
+        shoot_screen_owned = 0;
+        /* the menu holds Canon's front buffer itself; giving it back
+         * here made Canon's screen flash through the menu */
+        if (!gui_menu_shown())
             canon_gui_enable_front_buffer(1);
-        }
         return;
     }
+    hide_since = 0;
 
-    int first = !shoot_screen_owned;
-    if (first)
+    int first = !shoot_screen_owned || shoot_screen_redraw;
+    shoot_screen_redraw = 0;
+    if (!shoot_screen_owned)
     {
         canon_gui_disable_front_buffer();
         shoot_screen_owned = 1;
@@ -1529,9 +1685,22 @@ void studio_shoot_screen_tick(int show)
     struct studio_colors k = colors();
     load_fonts();
     BMP_LOCK(
+        frame_begin();
         fill_rect(0, 0, 720, 480, k.bg);
         draw_shoot_layout(&k, -1);
+        frame_end();
     )
+}
+
+int studio_on_menu_close(void)
+{
+    if (lv || !DISPLAY_IS_ON || gui_state != GUISTATE_IDLE)
+        return 0;
+    /* the menu still holds Canon's screen; keep holding it and draw ours */
+    shoot_screen_owned = 1;
+    shoot_screen_redraw = 1;
+    studio_shoot_screen_tick(1);
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1598,13 +1767,25 @@ static void studio_splash_task()
     if (!DISPLAY_IS_ON || gui_menu_shown())
         return;
 
-    /* Canon redraws its shooting screen on its own schedule, so keep drawing */
-    for (int t = 0; t < 1500 && !gui_menu_shown(); t += 100)
-    {
+    /* hold Canon's screen so it can't draw over the logo, draw it once */
+    canon_gui_disable_front_buffer();
+    BMP_LOCK(
+        frame_begin();
         studio_draw_splash();
-        msleep(100);
+        frame_end();
+    )
+    for (int t = 0; t < 1500 && !gui_menu_shown(); t += 50)
+        msleep(50);
+
+    /* in photo mode the shooting screen takes over without Canon's screen in between */
+    if (!lv && display_idle() && !gui_menu_shown())
+    {
+        studio_shoot_screen_tick(1);
     }
-    redraw();
+    else if (!gui_menu_shown())
+    {
+        canon_gui_enable_front_buffer(1);
+    }
 }
 
 static void studio_init()
@@ -1613,7 +1794,6 @@ static void studio_init()
     menu_add("Expo",    studio_expo_menu,    COUNT(studio_expo_menu));
     menu_add("Focus",   studio_focus_menu,   COUNT(studio_focus_menu));
     menu_add("Display", studio_display_menu, COUNT(studio_display_menu));
-    menu_add("Prefs",   studio_prefs_menu,   COUNT(studio_prefs_menu));
 }
 
 INIT_FUNC(__FILE__, studio_init);
