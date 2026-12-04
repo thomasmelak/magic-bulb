@@ -20,3 +20,4 @@ void redraw(void);
 int gui_menu_shown(void);
 void run_in_separate_task(void * routine, int argument);
 int get_ms_clock(void);
+void task_create(const char * name, int prio, int stack, void * entry, void * arg);

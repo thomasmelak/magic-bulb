@@ -30,19 +30,26 @@ void prop_request_change(unsigned property, const void * addr, size_t len)
     if (property == 0x80000004) af_mode = v;
     if (property == 0x8000002f) pic_quality = v;
 }
+int halfshutter = 0, pictures = 0;
+int get_halfshutter_pressed(void) { return halfshutter; }
+int lens_take_picture(int wait, int af) { (void) wait; (void) af; pictures++; return 1; }
+static void (*started_task)(void *) = 0;
+void task_create(const char * name, int prio, int stack, void * entry, void * arg) { (void) name; (void) prio; (void) stack; (void) arg; started_task = (void (*)(void *)) entry; }
 void display_on(void) {}
 void display_off(void) {}
 static int menu_open = 0;
 const char * fonts_dir = "data/fonts";
 const char * studio_fonts_dir = 0;
 
-void msleep(int ms) { (void) ms; }
+static int clock_ms = 0;
+void msleep(int ms) { clock_ms += ms; }
 void run_in_separate_task(void * routine, int argument) { (void) routine; (void) argument; }
 void gui_stop_menu(void) { menu_open = 0; }
 void gui_open_menu(void) { menu_open = 1; studio_on_menu_open(); }
 int gui_menu_shown(void) { return menu_open; }
 void redraw(void) {}
-int get_ms_clock(void) { return 0; }
+
+int get_ms_clock(void) { return clock_ms; }
 int lv = 0;
 int display_idle(void) { return 1; }
 void fake_simple_button(int bgmt) { printf("fake button %d\n", bgmt); }
@@ -498,6 +505,19 @@ int main(int argc, char ** argv)
     key(BGMT_WHEEL_RIGHT);
     if (pic_quality != 0x1234) { printf("FAIL: unknown quality was overwritten\n"); return 1; }
     key(BGMT_Q);
+
+    /* custom self-timer: half-press starts it, the count shows, then it shoots */
+    drive_mode = 0;
+    studio_shoot_screen_tick(1);
+    key_router(BGMT_PRESS_LEFT);               /* Quick on Drive */
+    for (int i = 0; i < 4; i++) key_router(BGMT_WHEEL_RIGHT);   /* Single -> custom timer (30 s) */
+    key_router(BGMT_Q);
+    key_router(BGMT_PRESS_HALFSHUTTER);
+    if (!started_task) { printf("FAIL: half-press did not start the timer\n"); return 1; }
+    studio_shoot_screen_tick(1);
+    snprintf(path, sizeof(path), "%s/timer.pgm", out); save(path);
+    started_task(0);   /* runs to the end: msleep advances nothing, so step the clock in msleep */
+    if (pictures != 1) { printf("FAIL: timer did not take a picture (%d)\n", pictures); return 1; }
 
     printf("OK\n");
     return 0;

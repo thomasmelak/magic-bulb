@@ -79,6 +79,7 @@ Differences from this spec, for now:
 - **Quick screen** (Q): the same layout with a cursor, drawn on the shooting screen itself in photo mode (no menu, so Canon's menu never opens underneath). Arrows move, the main dial changes the setting. SET also changes the setting. Canon's Q screen is never opened. ![quick](screens/quick-ec.png)
 - **Live View bars**: the top and bottom info bars use the Studio colours and the smooth font. ![bars](screens/lv-bars.png)
 - **No histogram, waveform or vectorscope boxes.** They cluttered Live View and showed through the menu.
+- **Self-timer**: Drive offers Magic Bulb's own 2 s, 10 s and custom timers (Shoot tab → Custom timer, 3 s to 10 min), plus Canon's remote and 10 s + continuous modes. Half-press to focus, let go to start; half-press again cancels. The countdown fills the top of the shooting screen, or a panel in the middle of Live View. A full press still shoots at once, because the camera doesn't report it. ![timer](screens/timer.png)
 - **Startup screen**: the logo, the name, and a copyright line with the year from the camera clock. It is drawn once, off screen, and hands over straight to the shooting screen. ![startup](screens/startup.png)
 
 ## Canon screens

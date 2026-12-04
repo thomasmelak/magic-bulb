@@ -36,3 +36,4 @@ int bmp_string_width(int fontspec, const char * s);
 int bmp_strlen_clipped(int fontspec, const char * s, int maxlen);
 uint32_t font_by_name(char * file, uint32_t fg, uint32_t bg);
 #define BMP_LOCK(x) { x; }
+#define COLOR_EMPTY 0x00

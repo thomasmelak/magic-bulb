@@ -53,6 +53,12 @@ uint8_t * studio_read_file(const char * path, int * size)
 
 static CONFIG_INT("studio.night", studio_night, 0);
 
+/* Magic Bulb's own self-timer: 0 off, 2 or 10 s, or -1 for the custom time.
+ * Canon's drive stays on Single while it is used. */
+static CONFIG_INT("studio.timer", studio_timer, 0);
+static CONFIG_INT("studio.timer.custom", studio_timer_custom, 30);
+static volatile int timer_left = 0;     /* seconds left while counting, else 0 */
+
 int studio_is_active(void)
 {
     return 1;
@@ -76,7 +82,7 @@ struct studio_tab
 
 /* Studio's own entries for each tab (defined at the end of this file).
  * They are added to the ML menus as usual, but shown first on their tab. */
-static struct menu_entry studio_shoot_menu[1];
+static struct menu_entry studio_shoot_menu[2];
 static struct menu_entry studio_expo_menu[1];
 static struct menu_entry studio_focus_menu[1];
 static struct menu_entry studio_display_menu[1];
@@ -84,7 +90,7 @@ static struct menu_entry studio_display_menu[1];
 static struct menu_entry * const pinned[TAB_COUNT] = {
     studio_shoot_menu, studio_expo_menu, studio_focus_menu, studio_display_menu, 0, 0,
 };
-static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 0 };
+static const int pinned_count[TAB_COUNT] = { 2, 1, 1, 1, 0, 0 };
 
 static const struct studio_tab tabs[TAB_COUNT] = {
     { "Shoot",         ICON_CAM,  { "Shoot", 0 } },
@@ -200,6 +206,8 @@ static void quick_change(int delta);
 static void quick_move_row(int dir);
 static void metering_change(int delta);
 static void af_change(int delta);
+static void timer_start(void);
+static int timer_seconds(void);
 
 void studio_on_menu_open(void)
 {
@@ -333,7 +341,8 @@ static struct studio_colors colors(void)
 #define FS 0
 #define FL 1
 #define FH 2      /* hero numbers on the shooting screen */
-#define FONT_COUNT 3
+#define FX 3      /* countdown digits (0-9 and the colon only) */
+#define FONT_COUNT 4
 
 struct mbf
 {
@@ -367,7 +376,7 @@ static void load_fonts(void)
         return;
     fonts_tried = 1;
     static const char * const files[FONT_COUNT] = {
-        "ML/FONTS/STUDIO28.MBF", "ML/FONTS/STUDIO36.MBF", "ML/FONTS/STUDIO56.MBF",
+        "ML/FONTS/STUDIO28.MBF", "ML/FONTS/STUDIO36.MBF", "ML/FONTS/STUDIO56.MBF", "ML/FONTS/STUDIO120.MBF",
     };
     for (int i = 0; i < FONT_COUNT; i++)
     {
@@ -387,7 +396,7 @@ static int stock_font(int font)
 static int char_width(struct mbf * f, unsigned char c)
 {
     if (c < f->first || c > f->last)
-        c = '?';
+        c = ('?' <= f->last) ? '?' : f->first;
     return f->widths[c - f->first];
 }
 
@@ -486,7 +495,7 @@ static void draw_string(int font, int x, int y, int fg, int bg, const char * s)
     for (; *s; s++)
     {
         unsigned char c = *s;
-        if (c < f->first || c > f->last) c = '?';
+        if (c < f->first || c > f->last) c = ('?' <= f->last) ? '?' : f->first;
         int w = f->widths[c - f->first];
         const uint8_t * g = f->bits + (c - f->first) * f->height * f->row;
         for (int yy = 0; yy < f->height; yy++, g += f->row)
@@ -1199,6 +1208,15 @@ int handle_studio_router(struct event * event)
     if (gui_menu_shown() || gui_state != GUISTATE_IDLE)
         return 1;
 
+    /* a half-press with a Magic Bulb timer chosen starts the countdown on release */
+    if (event->param == BGMT_PRESS_HALFSHUTTER && timer_seconds() && !timer_left)
+    {
+        if (quick_inline)
+            quick_close();
+        timer_start();
+        return 1;   /* Canon still focuses */
+    }
+
     /* the Quick cursor on the shooting screen takes every key while it's up */
     if (quick_inline)
     {
@@ -1276,33 +1294,100 @@ int handle_studio_router(struct event * event)
 /* ------------------------------------------------------------------ */
 
 /* Drive mode: ML already changes this property safely (lens_set_drivemode) */
-static const int drive_values[] = {
-    DRIVE_SINGLE, DRIVE_CONTINUOUS, DRIVE_SELFTIMER_REMOTE, DRIVE_SELFTIMER_2SEC, DRIVE_SELFTIMER_CONTINUOUS,
+/* Drive positions: Canon's drive modes plus Magic Bulb's timers, which
+ * run with Canon's drive on Single so the countdown can be shown. */
+enum { DP_SINGLE, DP_CONT, DP_T2, DP_T10, DP_TCUSTOM, DP_REMOTE, DP_T10C, DP_COUNT };
+static const int dp_canon[DP_COUNT] = {
+    DRIVE_SINGLE, DRIVE_CONTINUOUS, DRIVE_SINGLE, DRIVE_SINGLE, DRIVE_SINGLE,
+    DRIVE_SELFTIMER_REMOTE, DRIVE_SELFTIMER_CONTINUOUS,
 };
-static const char * drive_names[] = {
-    "Single", "Continuous", "10s timer", "2s timer", "10s timer + C",
-};
+static const int dp_timer[DP_COUNT] = { 0, 0, 2, 10, -1, 0, 0 };
 
-static int drive_index(void)
+static int drive_pos(void)
 {
-    for (int i = 0; i < COUNT(drive_values); i++)
-        if (drive_values[i] == drive_mode)
-            return i;
+    switch (drive_mode)
+    {
+        case DRIVE_SINGLE:
+            return studio_timer == 2 ? DP_T2 : studio_timer == 10 ? DP_T10 : studio_timer < 0 ? DP_TCUSTOM : DP_SINGLE;
+        case DRIVE_CONTINUOUS:           return DP_CONT;
+        case DRIVE_SELFTIMER_REMOTE:     return DP_REMOTE;
+        case DRIVE_SELFTIMER_2SEC:       return DP_T2;
+        case DRIVE_SELFTIMER_CONTINUOUS: return DP_T10C;
+    }
     return -1;
+}
+
+static void drive_set_pos(int p)
+{
+    studio_timer = dp_timer[p];
+    if (drive_mode != dp_canon[p])
+        lens_set_drivemode(dp_canon[p]);
+}
+
+static void drive_step(int delta)
+{
+    int p = drive_pos();
+    drive_set_pos(p < 0 ? DP_SINGLE : MOD(p + delta, DP_COUNT));
+}
+
+/* seconds the timer counts, or 0 if no Magic Bulb timer is on */
+static int timer_seconds(void)
+{
+    if (drive_mode != DRIVE_SINGLE || !studio_timer)
+        return 0;
+    return studio_timer > 0 ? studio_timer : studio_timer_custom;
+}
+
+static const char * drive_text(int p, int shrt)
+{
+    static char buf[24];
+    static const char * const lng[DP_COUNT] = { "Single", "Continuous", "Timer 2s", "Timer 10s", 0, "Remote (10s)", "10s + continuous" };
+    static const char * const sht[DP_COUNT] = { "Single", "Cont.", "2s", "10s", 0, "Remote", "10s+C" };
+    if (p < 0)
+        return "?";
+    if (p == DP_TCUSTOM)
+    {
+        int t = studio_timer_custom;
+        if (t >= 60 && t % 60 == 0)
+            snprintf(buf, sizeof(buf), shrt ? "%dm" : "Timer %d min", t / 60);
+        else
+            snprintf(buf, sizeof(buf), shrt ? "%ds" : "Timer %ds", t);
+        return buf;
+    }
+    return shrt ? sht[p] : lng[p];
 }
 
 static MENU_SELECT_FUNC(drive_select)
 {
-    int i = drive_index();
-    i = (i < 0) ? 0 : MOD(i + delta, COUNT(drive_values));
-    lens_set_drivemode(drive_values[i]);
+    drive_step(delta);
+}
+
+static const int timer_choices[] = { 3, 5, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600 };
+
+static MENU_SELECT_FUNC(timer_custom_select)
+{
+    int i = 0;
+    while (i < COUNT(timer_choices) - 1 && timer_choices[i] < studio_timer_custom)
+        i++;
+    studio_timer_custom = timer_choices[MOD(i + delta, COUNT(timer_choices))];
+    /* choosing a time also selects the custom timer */
+    drive_set_pos(DP_TCUSTOM);
+}
+
+static MENU_UPDATE_FUNC(timer_custom_update)
+{
+    int t = studio_timer_custom;
+    if (t >= 60 && t % 60 == 0)
+        MENU_SET_VALUE("%d min", t / 60);
+    else
+        MENU_SET_VALUE("%d s", t);
 }
 
 static MENU_UPDATE_FUNC(drive_update)
 {
-    int i = drive_index();
-    if (i >= 0)
-        MENU_SET_VALUE("%s", drive_names[i]);
+    int p = drive_pos();
+    if (p >= 0)
+        MENU_SET_VALUE("%s", drive_text(p, 0));
     else
         MENU_SET_VALUE("Other (%d)", drive_mode);
 }
@@ -1340,12 +1425,18 @@ static MENU_UPDATE_FUNC(af_mode_update)
     }
 }
 
-static struct menu_entry studio_shoot_menu[1] = {
+static struct menu_entry studio_shoot_menu[2] = {
     {
         .name   = "Drive mode",
         .select = drive_select,
         .update = drive_update,
         .help   = "Single, continuous or self-timer.",
+    },
+    {
+        .name   = "Custom timer",
+        .select = timer_custom_select,
+        .update = timer_custom_update,
+        .help   = "Self-timer length. Half-press, then let go to start.",
     },
 };
 
@@ -1422,9 +1513,7 @@ static const char * af_name(void)
 
 static const char * drive_short(void)
 {
-    static const char * names[] = { "Single", "Cont.", "10s", "2s", "10s+C" };
-    int i = drive_index();
-    return i >= 0 ? names[i] : "?";
+    return drive_text(drive_pos(), 1);
 }
 
 /* text shown for item i */
@@ -1586,12 +1675,8 @@ static void quick_change(int delta)
             ec_change(delta);
             break;
         case QK_DRIVE:
-        {
-            int i = drive_index();
-            i = (i < 0) ? 0 : MOD(i + delta, COUNT(drive_values));
-            lens_set_drivemode(drive_values[i]);
+            drive_step(delta);
             break;
-        }
         case QK_QUALITY:  quality_change(delta);  break;
         case QK_METERING: metering_change(delta); break;
         case QK_AF:       af_change(delta);       break;
@@ -1657,6 +1742,27 @@ static void draw_ec_scale(struct studio_colors * k, int y, int sel)
         fill_rect(mx - 12 + r, cy - 24 + r, 25 - 2 * r, 1, manual ? k->dim : k->accent);
 }
 
+static void timer_text(int left, char * buf, int size)
+{
+    if (left >= 60)
+        snprintf(buf, size, "%d:%02d", left / 60, left % 60);
+    else
+        snprintf(buf, size, "%d", left);
+}
+
+/* the self-timer countdown: a panel with the seconds left in large type */
+static void draw_countdown(struct studio_colors * k, int x, int y, int w, int h, int left)
+{
+    char n[12];
+    timer_text(left, n, sizeof(n));
+    fill_round_rect(x, y, w, h, 18, k->accent);
+    text(FS, x + w / 2, y + 14, w - 20, FONT_ALIGN_CENTER, k->on_cursor, k->accent, "Self-timer");
+    int big = mbf_fonts[FX].height && string_width(FX, n) <= w - 20 ? FX : FH;
+    int fh = big == FX ? 120 : 56;
+    text(big, x + w / 2, y + (h - fh) / 2, w - 20, FONT_ALIGN_CENTER, k->on_cursor, k->accent, n);
+    text(FS, x + w / 2, y + h - 44, w - 20, FONT_ALIGN_CENTER, k->on_cursor, k->accent, "Half-press to cancel");
+}
+
 static void draw_shoot_layout(struct studio_colors * k, int cursor)
 {
     char v[32];
@@ -1691,6 +1797,9 @@ static void draw_shoot_layout(struct studio_colors * k, int cursor)
         quick_value(i, v, sizeof(v));
         text(FS, x + 14, y + 42, 140, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, fill, v);
     }
+
+    if (timer_left > 0)
+        draw_countdown(k, 16, 72, 688, 218, timer_left);
 }
 
 static void draw_quick(struct studio_colors * k)
@@ -1752,7 +1861,7 @@ void studio_shoot_screen_tick(int show)
     static int last_draw = 0;
     char v[32];
     uint32_t sum = 5381 + shooting_mode * 31 + avail_shot * 17 + battery_level_bars * 7 + lens_info.ae + studio_night * 3
-                 + (quick_inline ? 1000 + quick_sel : 0);
+                 + (quick_inline ? 1000 + quick_sel : 0) + timer_left * 7919;
     for (int i = 0; i < (int) QUICK_COUNT; i++)
     {
         quick_value(i, v, sizeof(v));
@@ -1875,6 +1984,83 @@ void studio_lv_tick(int show)
     draw_af_frame();
 #endif
     lv_redraw = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* self-timer                                                         */
+/* ------------------------------------------------------------------ */
+
+#define LV_TIMER_X 210
+#define LV_TIMER_Y 110
+#define LV_TIMER_W 300
+#define LV_TIMER_H 220
+
+static void timer_show(int left)
+{
+    timer_left = left;
+    if (lv)
+    {
+        struct studio_colors k = colors();
+        load_fonts();
+        BMP_LOCK(
+            if (left > 0)
+                draw_countdown(&k, LV_TIMER_X, LV_TIMER_Y, LV_TIMER_W, LV_TIMER_H, left);
+            else
+                fill_rect(LV_TIMER_X, LV_TIMER_Y, LV_TIMER_W, LV_TIMER_H, COLOR_EMPTY);
+        )
+        if (left <= 0)
+            redraw();   /* bring back the grid and the AF frame */
+    }
+    else
+    {
+        shoot_screen_redraw = 1;
+        studio_shoot_screen_tick(1);
+    }
+}
+
+/* started by a half-press: counts once the button is let go, then shoots.
+ * A half-press during the count cancels it. */
+static void timer_task(void * unused)
+{
+    while (get_halfshutter_pressed())
+        msleep(20);
+
+    int total = timer_seconds() * 1000;
+    if (total <= 0)
+        return;
+    int t0 = get_ms_clock();
+    int shown = -1;
+    for (;;)
+    {
+        int left_ms = total - (get_ms_clock() - t0);
+        if (left_ms <= 0)
+            break;
+        if (get_halfshutter_pressed() || gui_menu_shown())
+        {
+            timer_show(0);
+            while (get_halfshutter_pressed())
+                msleep(20);
+            return;
+        }
+        int left = (left_ms + 999) / 1000;
+        if (left != shown)
+        {
+            timer_show(left);
+            shown = left;
+        }
+        msleep(20);
+    }
+    timer_show(0);
+    /* focus was set by the half-press that started the timer */
+    lens_take_picture(64, AF_DISABLE);
+}
+
+static void timer_start(void)
+{
+    if (timer_left > 0)
+        return;
+    timer_left = timer_seconds();   /* marks it running until the task shows the count */
+    task_create("studio_timer", 0x1c, 0x1000, timer_task, 0);
 }
 
 /* ------------------------------------------------------------------ */
