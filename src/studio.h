@@ -26,6 +26,13 @@ int studio_owns_screen(void);
 /* draw the shooting screen again on its next update */
 void studio_request_redraw(void);
 
+/* Live View: hold Canon's overlay (its half-press bar and icons) and draw
+ * the AF frame instead; show = Live View is idle and on screen */
+void studio_lv_tick(int show);
+
+/* Canon's overlay is held in Live View */
+int studio_owns_lv(void);
+
 /* draws the whole Studio screen (called from the menu redraw, menu_sem not held) */
 void studio_display(void);
 

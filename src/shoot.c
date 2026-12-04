@@ -673,6 +673,13 @@ void get_afframe_pos(int W, int H, int* x, int* y)
     *y = (afframe[3] + afframe[5]/2) * H / afframe[1];
 }
 
+/* AF frame size in a W x H area (0 if not known yet) */
+void get_afframe_size(int W, int H, int* w, int* h)
+{
+    *w = afframe[0] ? afframe[4] * W / afframe[0] : 0;
+    *h = afframe[1] ? afframe[5] * H / afframe[1] : 0;
+}
+
 /* get sensor resolution, as specified by PROP_LV_AFFRAME */
 /* (to get valid values, one has to go to LiveView at least once) */
 void get_afframe_sensor_res(int* W, int* H)
@@ -5358,6 +5365,7 @@ static void misc_shooting_info()
 {
     /* Magic Bulb's shooting screen replaces Canon's INFO screen in photo mode */
     studio_shoot_screen_tick(DISPLAY_IS_ON && !lv && display_idle() && !gui_menu_shown());
+    studio_lv_tick(DISPLAY_IS_ON && lv && liveview_display_idle() && !gui_menu_shown());
 
     if (!DISPLAY_IS_ON) return;
     

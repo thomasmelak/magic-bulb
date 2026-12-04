@@ -76,7 +76,7 @@ Differences from this spec, for now:
 ## Phase 2: screens outside the menu
 
 - **Shooting screen** replaces Canon's INFO screen in photo mode: mode badge, shutter / aperture / ISO in large type, the exposure scale, and chips for WB, picture style, quality, drive, metering, focus, ALO and free space. Canon keeps drawing its own screen off screen (its front buffer is held) and Magic Bulb redraws only when a value changes. ![shooting](screens/shooting.png)
-- **Quick screen** (Q): the same layout with a cursor. Arrows move, the main dial changes the setting. SET also changes the setting. Canon's Q screen is never opened. ![quick](screens/quick-ec.png)
+- **Quick screen** (Q): the same layout with a cursor, drawn on the shooting screen itself in photo mode (no menu, so Canon's menu never opens underneath). Arrows move, the main dial changes the setting. SET also changes the setting. Canon's Q screen is never opened. ![quick](screens/quick-ec.png)
 - **Live View bars**: the top and bottom info bars use the Studio colours and the smooth font. ![bars](screens/lv-bars.png)
 - **No histogram, waveform or vectorscope boxes.** They cluttered Live View and showed through the menu.
 - **Startup screen**: the logo, the name, and a copyright line with the year from the camera clock. It is drawn once, off screen, and hands over straight to the shooting screen. ![startup](screens/startup.png)
@@ -93,12 +93,12 @@ Every button that opened a Canon screen while shooting now opens a Magic Bulb on
 | DISP | Canon's next info screen | turns the screen off and on |
 | Trash | Canon's menu (earlier test build) | nothing; deletes in playback as usual |
 | Idle in photo mode | Canon's INFO screen | shooting screen |
+| Live View, idle or half-pressed | Canon's icons and half-press bar | Magic Bulb's bars, with the setting the main dial changes highlighted, and its own AF frame |
 
 These still show Canon's screen, because Magic Bulb has no replacement for them yet:
 
 - **Playback** (and the review after a shot). Drawing images, zoom and delete is a large piece of work of its own.
 - **AF point selection** (the zoom-out button). Blocking it would lose the feature.
-- **Canon's own Live View icons** at the edges of the image, drawn into the image layer Magic Bulb doesn't own.
 - **Movie mode screens** (Canon's movie settings and recording overlay).
 - **Warnings Canon raises itself**, such as a missing card or a full card.
 

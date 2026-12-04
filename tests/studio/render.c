@@ -382,6 +382,12 @@ static void key(int param)
 
 extern void (*studio_host_init)(void);
 
+static void key_router(int param)
+{
+    struct event e = { .param = param };
+    handle_studio_router(&e);
+}
+
 int main(int argc, char ** argv)
 {
     const char * out = argc > 1 ? argv[1] : ".";
@@ -437,7 +443,20 @@ int main(int argc, char ** argv)
 
     /* shooting screen (Canon's INFO screen replaced) */
     studio_shoot_screen_tick(1); snprintf(path, sizeof(path), "%s/shooting.pgm", out); save(path);
-    studio_shoot_screen_tick(0);
+
+    /* photo mode: Q puts the Quick cursor on the shooting screen, no menu
+     * (and so no Canon menu underneath) */
+    struct event q_inline = { .param = BGMT_Q };
+    if (handle_studio_router(&q_inline) != 0 || gui_menu_shown()) { printf("FAIL: Q in photo mode opened a menu\n"); return 1; }
+    key_router(BGMT_PRESS_RIGHT);
+    key_router(BGMT_WHEEL_RIGHT);
+    snprintf(path, sizeof(path), "%s/quick-inline.pgm", out); save(path);
+    key_router(BGMT_Q);
+    if (handle_studio_router(&q_inline) != 0) { printf("FAIL: Q did not reopen Quick\n"); return 1; }
+    key_router(BGMT_MENU);
+
+    /* leaving photo mode gives the screen back; the menu-based Quick is used there */
+    lv = 1; studio_shoot_screen_tick(0); lv = 0;
 
     /* Quick screen: Q opens it, right moves, the dial changes the value */
     struct event q_press = { .param = BGMT_Q };

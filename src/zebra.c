@@ -3946,7 +3946,11 @@ BMP_LOCK (
         struct gui_task * current = gui_task_list.current;
         struct dialog * dialog = current->priv;
 
-        if (dialog && streq(dialog->type, "DIALOG")) // if dialog seems valid
+        if (studio_owns_lv())
+        {
+            /* Canon's Live View overlay is held; redrawing it would flash it */
+        }
+        else if (dialog && streq(dialog->type, "DIALOG")) // if dialog seems valid
         {
             // to redraw, we need access to front buffer
             int front_buffer_disabled = canon_gui_front_buffer_disabled();

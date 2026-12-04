@@ -188,9 +188,11 @@ static const struct quick_item quick_items[] = {
 static const int quick_rows[4][2] = { { 0, 3 }, { 3, 4 }, { 4, 8 }, { 8, 12 } };
 
 static int quick_mode = 0;      /* the menu is showing the Quick screen */
+static int quick_inline = 0;    /* the shooting screen is showing the Quick cursor (photo mode, no menu) */
 static int quick_pending = 0;   /* Q was pressed; the next menu open is Quick */
 static int quick_sel = 0;
 static int shoot_screen_redraw = 0;  /* draw the shooting screen again on the next tick */
+static int av_held = 0;              /* Av button held (dial changes aperture or EC) */
 
 struct studio_colors;
 static void draw_quick(struct studio_colors * k);
@@ -1014,17 +1016,31 @@ static void page_q(void)
         push_page(stack[depth - 1].tab, sub);
 }
 
+static void quick_close(void)
+{
+    if (quick_inline)
+    {
+        quick_inline = 0;
+        shoot_screen_redraw = 1;
+    }
+    else
+        gui_stop_menu();
+}
+
 static int quick_handle_key(struct event * event)
 {
     switch (event->param)
     {
         case BGMT_Q:
+    #ifdef BGMT_Q_ALT_
+        case BGMT_Q_ALT_:
+    #endif
         case BGMT_MENU:
-            gui_stop_menu();
+            quick_close();
             return 0;
 
         case BGMT_PRESS_HALFSHUTTER:
-            gui_stop_menu();
+            quick_close();
             return 1;
 
         case BGMT_PRESS_LEFT:
@@ -1146,6 +1162,18 @@ static void open_quick(int sel)
 {
     if (sel >= 0)
         quick_sel = sel;
+
+    /* In photo mode the Quick screen is the shooting screen with a cursor.
+     * Opening a menu would bring up Canon's menu underneath, which showed
+     * through while values changed; here Canon's screen stays held. */
+    if (studio_owns_screen())
+    {
+        quick_inline = 1;
+        shoot_screen_redraw = 1;
+        studio_shoot_screen_tick(1);
+        return;
+    }
+
     quick_pending = 1;
     gui_open_menu();
 }
@@ -1155,8 +1183,44 @@ int handle_studio_router(struct event * event)
     if (IS_FAKE(event))
         return 1;
 
+#ifdef CONFIG_MENU_WITH_AV
+    /* Av held: the dial changes aperture (M) or exposure compensation */
+    {
+        extern int update_bgmt_av_status(struct event * event);
+        int av = update_bgmt_av_status(event);
+        if (av >= 0 && av != av_held)
+        {
+            av_held = av;
+            lens_display_set_dirty();
+        }
+    }
+#endif
+
     if (gui_menu_shown() || gui_state != GUISTATE_IDLE)
         return 1;
+
+    /* the Quick cursor on the shooting screen takes every key while it's up */
+    if (quick_inline)
+    {
+        if (!studio_owns_screen())
+        {
+            quick_inline = 0;
+            return 1;
+        }
+        if (event->param == BGMT_PLAY)
+        {
+            quick_close();
+            return 1;
+        }
+        int ret = quick_handle_key(event);
+        if (ret == 0)
+        {
+            /* the cursor moves now; changed values are picked up as they arrive */
+            shoot_screen_redraw = 1;
+            studio_shoot_screen_tick(1);
+        }
+        return ret;
+    }
 
     if (event->param == BGMT_MENU)
     {
@@ -1666,6 +1730,7 @@ void studio_shoot_screen_tick(int show)
 
         hide_since = 0;
         shoot_screen_owned = 0;
+        quick_inline = 0;
         /* the menu holds Canon's front buffer itself; giving it back
          * here made Canon's screen flash through the menu */
         if (!gui_menu_shown())
@@ -1686,7 +1751,8 @@ void studio_shoot_screen_tick(int show)
     static uint32_t last_sum = 0;
     static int last_draw = 0;
     char v[32];
-    uint32_t sum = 5381 + shooting_mode * 31 + avail_shot * 17 + battery_level_bars * 7 + lens_info.ae + studio_night * 3;
+    uint32_t sum = 5381 + shooting_mode * 31 + avail_shot * 17 + battery_level_bars * 7 + lens_info.ae + studio_night * 3
+                 + (quick_inline ? 1000 + quick_sel : 0);
     for (int i = 0; i < (int) QUICK_COUNT; i++)
     {
         quick_value(i, v, sizeof(v));
@@ -1704,7 +1770,7 @@ void studio_shoot_screen_tick(int show)
     BMP_LOCK(
         frame_begin();
         fill_rect(0, 0, 720, 480, k.bg);
-        draw_shoot_layout(&k, -1);
+        draw_shoot_layout(&k, quick_inline ? quick_sel : -1);
         frame_end();
     )
 }
@@ -1731,14 +1797,95 @@ int studio_on_menu_close(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* Live View: Canon's overlay held, AF frame drawn by Magic Bulb      */
+/* ------------------------------------------------------------------ */
+
+static int lv_owned = 0;
+static int lv_redraw = 0;
+
+int studio_owns_lv(void)
+{
+    return lv_owned && lv && !gui_menu_shown();
+}
+
+#ifndef STUDIO_HOST
+static int af_x = -1, af_y, af_w, af_h;
+
+static void af_frame_outline(int x, int y, int w, int h, int color)
+{
+    for (int t = 0; t < 2; t++)
+    {
+        fill_rect(x + t, y + t, w - 2 * t, 1, color);
+        fill_rect(x + t, y + h - 1 - t, w - 2 * t, 1, color);
+        fill_rect(x + t, y + t, 1, h - 2 * t, color);
+        fill_rect(x + w - 1 - t, y + t, 1, h - 2 * t, color);
+    }
+}
+
+/* Canon drew the AF frame in its overlay; with that held, draw it here */
+static void draw_af_frame(void)
+{
+    int cx, cy, w, h;
+    get_afframe_pos(os.x_ex, os.y_ex, &cx, &cy);
+    get_afframe_size(os.x_ex, os.y_ex, &w, &h);
+    if (w < 8 || h < 8)
+        w = h = 80;
+    int x = os.x0 + cx - w / 2, y = os.y0 + cy - h / 2;
+    x = COERCE(x, os.x0, os.x_max - w);
+    y = COERCE(y, os.y0, os.y_max - h);
+
+    if (x == af_x && y == af_y && w == af_w && h == af_h && !lv_redraw)
+        return;
+    BMP_LOCK(
+        if (af_x >= 0)
+            af_frame_outline(af_x, af_y, af_w, af_h, COLOR_EMPTY);
+        af_frame_outline(x, y, w, h, COLOR_WHITE);
+    )
+    af_x = x; af_y = y; af_w = w; af_h = h;
+}
+#endif
+
+void studio_lv_tick(int show)
+{
+    if (splash_showing)
+        return;
+
+    if (!show)
+    {
+        if (!lv_owned)
+            return;
+        lv_owned = 0;
+        /* the menu holds Canon's front buffer itself */
+        if (lv && !gui_menu_shown())
+            canon_gui_enable_front_buffer(1);
+        return;
+    }
+
+    if (!lv_owned)
+    {
+        /* Canon's half-press bar and icons stay off screen from here on */
+        canon_gui_disable_front_buffer();
+        lv_owned = 1;
+        lv_redraw = 1;
+#ifndef STUDIO_HOST
+        af_x = -1;
+#endif
+    }
+#ifndef STUDIO_HOST
+    draw_af_frame();
+#endif
+    lv_redraw = 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* Live View bars                                                     */
 /* ------------------------------------------------------------------ */
 
 /* draws items[] spread across a bar; first one left-aligned, last one right-aligned */
-static void draw_bar(int y, const char * const * names, const int * bright_in, int count, struct studio_colors * k)
+static void draw_bar(int y, const char * const * names, const int * bright_in, const int * hl_in, int count, struct studio_colors * k)
 {
     char vals[10][24];
-    int widths[10], bright[10], total = 0, n = 0;
+    int widths[10], bright[10], hl[10], total = 0, n = 0;
     for (int i = 0; i < count && n < 10; i++)
     {
         char raw[24];
@@ -1749,6 +1896,7 @@ static void draw_bar(int y, const char * const * names, const int * bright_in, i
         widths[n] = string_width(FS, vals[n]);
         total += widths[n];
         bright[n] = bright_in[i];
+        hl[n] = hl_in ? hl_in[i] : 0;
         n++;
     }
 
@@ -1759,8 +1907,32 @@ static void draw_bar(int y, const char * const * names, const int * bright_in, i
     int x = 16;
     for (int i = 0; i < n; i++)
     {
-        text(FS, x, y + 4, 720 - x, FONT_ALIGN_LEFT, bright[i] ? k->ink : k->dim, COLOR_BLACK, vals[i]);
+        if (hl[i])
+        {
+            /* the setting the main dial changes */
+            fill_round_rect(x - 6, y + 1, widths[i] + 12, 34, 8, k->accent);
+            text(FS, x, y + 4, 720 - x, FONT_ALIGN_LEFT, k->on_cursor, k->accent, vals[i]);
+        }
+        else
+            text(FS, x, y + 4, 720 - x, FONT_ALIGN_LEFT, bright[i] ? k->ink : k->dim, COLOR_BLACK, vals[i]);
         x += widths[i] + gap;
+    }
+}
+
+/* what the main dial changes right now, from the mode and the Av button */
+#define DIAL_SHUTTER  1
+#define DIAL_APERTURE 2
+#define DIAL_EC       4
+
+static int dial_target(void)
+{
+    switch (shooting_mode)
+    {
+        case SHOOTMODE_M:  return av_held ? DIAL_APERTURE : DIAL_SHUTTER;
+        case SHOOTMODE_TV: return av_held ? DIAL_EC : DIAL_SHUTTER;
+        case SHOOTMODE_AV: return av_held ? DIAL_EC : DIAL_APERTURE;
+        case SHOOTMODE_P:  return av_held ? DIAL_EC : DIAL_SHUTTER | DIAL_APERTURE;
+        default:           return 0;
     }
 }
 
@@ -1773,7 +1945,7 @@ void studio_draw_lv_bars(int top, int bottom)
     {
         static const char * const names[] = { "Clock", "Pic Quality", "Temperature", "Free space", "Battery" };
         int bright[] = { 0, 1, 0, 0, 1 };
-        draw_bar(get_ml_topbar_pos(), names, bright, COUNT(names), &k);
+        draw_bar(get_ml_topbar_pos(), names, bright, 0, COUNT(names), &k);
     }
     if (bottom)
     {
@@ -1781,7 +1953,9 @@ void studio_draw_lv_bars(int top, int bottom)
             "Mode", "Focal len", "Aperture", "Shutter", "ISO", "White Balance", "AF/MF", "Exposure Compensation",
         };
         int bright[] = { 1, 0, 1, 1, 1, 0, 0, 0 };
-        draw_bar(MIN(get_ml_bottombar_pos(), 480 - 36), names, bright, COUNT(names), &k);
+        int dial = dial_target();
+        int hl[] = { 0, 0, !!(dial & DIAL_APERTURE), !!(dial & DIAL_SHUTTER), 0, 0, 0, !!(dial & DIAL_EC) };
+        draw_bar(MIN(get_ml_bottombar_pos(), 480 - 36), names, bright, hl, COUNT(names), &k);
     }
 }
 

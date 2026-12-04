@@ -23,3 +23,6 @@
 #define PICQ_SMALL_COARSE 0x2010200
 void prop_request_change(unsigned property, const void * addr, size_t len);
 #define SHOOTMODE_M 3
+#define SHOOTMODE_P 0
+#define SHOOTMODE_TV 1
+#define SHOOTMODE_AV 2
