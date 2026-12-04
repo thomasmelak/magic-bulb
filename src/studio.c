@@ -1,0 +1,941 @@
+/** \file
+ * Studio: the magic-bulb interface for the EOS 1100D.
+ *
+ * Home is a 3x2 grid of tiles, one per tab. Each tab page lists ML menu
+ * entries (five rows at a time) next to a detail panel. Submenus open as
+ * further pages. All values are read and changed through the ML menu
+ * entries themselves (menu_studio_entry_info / menu_studio_entry_select),
+ * so features and modules need no Studio-specific code.
+ *
+ * Layout, colours and key hints follow doc/magic-bulb/menu-design.md.
+ * Coordinates are in the 720x480 BMP overlay.
+ */
+
+#include "dryos.h"
+#include "bmp.h"
+#include "menu.h"
+#include "config.h"
+#include "property.h"
+#include "propvalues.h"
+#include "gui.h"
+#include "gui-common.h"
+#include "lens.h"
+#include "shoot.h"
+#include "studio.h"
+
+/* ------------------------------------------------------------------ */
+/* settings                                                           */
+/* ------------------------------------------------------------------ */
+
+static CONFIG_INT("studio.enabled", studio_enabled, 1);
+static CONFIG_INT("studio.night", studio_night, 0);
+
+int studio_is_active(void)
+{
+    return studio_enabled;
+}
+
+/* ------------------------------------------------------------------ */
+/* tabs                                                               */
+/* ------------------------------------------------------------------ */
+
+enum { ICON_CAM, ICON_EXP, ICON_AF, ICON_DISP, ICON_VID, ICON_CARD };
+
+#define TAB_COUNT 6
+#define TAB_MAX_MENUS 6
+
+struct studio_tab
+{
+    const char * name;
+    int icon;
+    const char * menus[TAB_MAX_MENUS];  /* ML menus shown on this tab, in order; 0-terminated */
+};
+
+/* Studio's own entries for each tab (defined at the end of this file).
+ * They are added to the ML menus as usual, but shown first on their tab. */
+static struct menu_entry studio_shoot_menu[1];
+static struct menu_entry studio_expo_menu[1];
+static struct menu_entry studio_focus_menu[1];
+static struct menu_entry studio_display_menu[1];
+static struct menu_entry studio_prefs_menu[2];
+
+static struct menu_entry * const pinned[TAB_COUNT] = {
+    studio_shoot_menu, studio_expo_menu, studio_focus_menu, studio_display_menu, 0, studio_prefs_menu,
+};
+static const int pinned_count[TAB_COUNT] = { 1, 1, 1, 1, 0, 2 };
+
+static const struct studio_tab tabs[TAB_COUNT] = {
+    { "Shoot",         ICON_CAM,  { "Shoot", 0 } },
+    { "Exposure",      ICON_EXP,  { "Expo", 0 } },
+    { "Focus",         ICON_AF,   { "Focus", 0 } },
+    { "Display",       ICON_DISP, { "Overlay", "Display", 0 } },
+    { "Video",         ICON_VID,  { "Movie", "Audio", 0 } },
+    { "Card & camera", ICON_CARD, { "Prefs", "Scripts", "Modules", "Debug", "Help", 0 } },
+};
+
+/* ------------------------------------------------------------------ */
+/* navigation state                                                   */
+/* ------------------------------------------------------------------ */
+
+#define MAX_DEPTH 6     /* Home, tab page, up to four nested submenus */
+#define MAX_ROWS 160
+#define ROWS_VISIBLE 5
+
+struct studio_page
+{
+    int tab;                /* tab index (page 1 and deeper) */
+    struct menu * submenu;  /* 0 on the tab page itself */
+    int sel;                /* cursor row */
+    int scroll;             /* first visible row */
+};
+
+static struct studio_page stack[MAX_DEPTH];
+static int depth = 0;       /* 0 = Home */
+static int home_sel = 0;
+
+static struct menu_entry * rows[MAX_ROWS];
+static int row_count = 0;
+
+void studio_on_menu_open(void)
+{
+    depth = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* menu helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+static struct menu * find_menu(const char * name, int submenu)
+{
+    for (struct menu * m = menu_get_root(); m; m = m->next)
+    {
+        if ((m->icon == ICON_ML_SUBMENU) != !!submenu)
+            continue;
+        if (streq(m->name, name))
+            return m;
+    }
+    return 0;
+}
+
+static struct menu * entry_submenu(struct menu_entry * entry)
+{
+    if (!entry->children)
+        return 0;
+    return find_menu(entry->name, 1);
+}
+
+static int entry_visible(struct menu_entry * e)
+{
+    if (MENU_IS_EOL(e) || e->shidden || e->hidden || e->placeholder || !e->name)
+        return 0;
+    if (e->advanced && !(e->parent_menu && e->parent_menu->advanced))
+        return 0;
+    return 1;
+}
+
+static int is_pinned(struct menu_entry * e, int tab)
+{
+    for (int i = 0; i < pinned_count[tab]; i++)
+        if (e == &pinned[tab][i])
+            return 1;
+    return 0;
+}
+
+static void add_menu_rows(struct menu * menu, int tab)
+{
+    if (!menu)
+        return;
+    for (struct menu_entry * e = menu->children; e && row_count < MAX_ROWS; e = e->next)
+    {
+        if (entry_visible(e) && (tab < 0 || !is_pinned(e, tab)))
+            rows[row_count++] = e;
+    }
+}
+
+/* fills rows[] for the page on top of the stack (menu_sem held) */
+static void build_rows(void)
+{
+    row_count = 0;
+    if (depth == 0)
+        return;
+
+    struct studio_page * page = &stack[depth - 1];
+    if (page->submenu)
+    {
+        add_menu_rows(page->submenu, -1);
+    }
+    else
+    {
+        for (int i = 0; i < pinned_count[page->tab]; i++)
+        {
+            struct menu_entry * e = &pinned[page->tab][i];
+            if (e->parent_menu && entry_visible(e))
+                rows[row_count++] = e;
+        }
+        for (int i = 0; i < TAB_MAX_MENUS && tabs[page->tab].menus[i]; i++)
+        {
+            add_menu_rows(find_menu(tabs[page->tab].menus[i], 0), page->tab);
+        }
+    }
+
+    page->sel = COERCE(page->sel, 0, MAX(row_count - 1, 0));
+    if (page->sel < page->scroll)
+        page->scroll = page->sel;
+    if (page->sel >= page->scroll + ROWS_VISIBLE)
+        page->scroll = page->sel - ROWS_VISIBLE + 1;
+    page->scroll = COERCE(page->scroll, 0, MAX(row_count - ROWS_VISIBLE, 0));
+}
+
+/* ------------------------------------------------------------------ */
+/* colours                                                            */
+/* ------------------------------------------------------------------ */
+
+struct studio_colors
+{
+    int bg, ink, dim, panel, cursor, on_cursor, accent;
+};
+
+static struct studio_colors colors(void)
+{
+    if (studio_night)
+    {
+        return (struct studio_colors) {
+            .bg = COLOR_BLACK, .ink = COLOR_RED, .dim = COLOR_DARK_RED,
+            .panel = COLOR_BLACK, .cursor = COLOR_DARK_RED, .on_cursor = COLOR_RED,
+            .accent = COLOR_RED,
+        };
+    }
+    return (struct studio_colors) {
+        .bg = COLOR_BLACK, .ink = COLOR_WHITE, .dim = COLOR_GRAY(60),
+        .panel = COLOR_GRAY(12), .cursor = COLOR_ORANGE, .on_cursor = COLOR_BLACK,
+        .accent = COLOR_ORANGE,
+    };
+}
+
+/* ------------------------------------------------------------------ */
+/* drawing primitives                                                 */
+/* ------------------------------------------------------------------ */
+
+static void fill_rect(int x, int y, int w, int h, int c)
+{
+    for (int i = 0; i < h; i++)
+        for (int j = 0; j < w; j++)
+            bmp_putpixel(x + j, y + i, c);
+}
+
+static void fill_round_rect(int x, int y, int w, int h, int r, int c)
+{
+    fill_rect(x + r, y, w - 2 * r, h, c);
+    fill_rect(x, y + r, r, h - 2 * r, c);
+    fill_rect(x + w - r, y + r, r, h - 2 * r, c);
+    fill_circle(x + r,         y + r,         r, c);
+    fill_circle(x + w - r - 1, y + r,         r, c);
+    fill_circle(x + r,         y + h - r - 1, r, c);
+    fill_circle(x + w - r - 1, y + h - r - 1, r, c);
+}
+
+static void round_rect_outline(int x, int y, int w, int h, int r, int c, int bg)
+{
+    fill_round_rect(x, y, w, h, r, c);
+    fill_round_rect(x + 2, y + 2, w - 4, h - 4, MAX(r - 2, 1), bg);
+}
+
+static void thick_line(int x1, int y1, int x2, int y2, int c)
+{
+    draw_line(x1, y1, x2, y2, c);
+    draw_line(x1 + 1, y1, x2 + 1, y2, c);
+    draw_line(x1, y1 + 1, x2, y2 + 1, c);
+}
+
+static void ring(int x, int y, int r, int c)
+{
+    draw_circle(x, y, r, c);
+    draw_circle(x, y, r - 1, c);
+}
+
+/* text, clipped to max_w pixels; align is FONT_ALIGN_LEFT / CENTER / RIGHT relative to x */
+static void text(int font, int x, int y, int max_w, int align, int fg, int bg, const char * s)
+{
+    char buf[64];
+    int fnt = FONT(font, fg, bg);
+    snprintf(buf, sizeof(buf), "%s", s);
+    int n = bmp_strlen_clipped(fnt, buf, max_w);
+    if (n >= 0 && n < (int) sizeof(buf))
+        buf[n] = 0;
+
+    int w = bmp_string_width(fnt, buf);
+    if (align == FONT_ALIGN_RIGHT)
+        x -= w;
+    else if (align == FONT_ALIGN_CENTER)
+        x -= w / 2;
+
+    bmp_printf(fnt, x, y, "%s", buf);
+}
+
+/* ------------------------------------------------------------------ */
+/* icons: 24-unit line drawings scaled to size s (design spec, Home)  */
+/* ------------------------------------------------------------------ */
+
+#define U(v) ((v) * s / 24)
+
+static void draw_icon(int icon, int cx, int cy, int s, int c, int bg)
+{
+    int x0 = cx - s / 2, y0 = cy - s / 2;
+
+    switch (icon)
+    {
+        case ICON_CAM:
+            round_rect_outline(x0 + U(2), y0 + U(7), U(20), U(14), U(2), c, bg);
+            thick_line(x0 + U(8),  y0 + U(7), x0 + U(10), y0 + U(4), c);
+            thick_line(x0 + U(10), y0 + U(4), x0 + U(14), y0 + U(4), c);
+            thick_line(x0 + U(14), y0 + U(4), x0 + U(16), y0 + U(7), c);
+            ring(x0 + U(12), y0 + U(14), U(4), c);
+            break;
+
+        case ICON_EXP:
+        {
+            int r = U(9);
+            ring(cx, cy, r, c);
+            /* right half filled */
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = 0; dx <= r; dx++)
+                    if (dx * dx + dy * dy <= r * r)
+                        bmp_putpixel(cx + dx, cy + dy, c);
+            break;
+        }
+
+        case ICON_AF:
+        {
+            int a = U(3), b = U(8), e = U(16), f = U(21);
+            thick_line(x0 + a, y0 + b, x0 + a, y0 + a, c); thick_line(x0 + a, y0 + a, x0 + b, y0 + a, c);
+            thick_line(x0 + e, y0 + a, x0 + f, y0 + a, c); thick_line(x0 + f, y0 + a, x0 + f, y0 + b, c);
+            thick_line(x0 + f, y0 + e, x0 + f, y0 + f, c); thick_line(x0 + f, y0 + f, x0 + e, y0 + f, c);
+            thick_line(x0 + b, y0 + f, x0 + a, y0 + f, c); thick_line(x0 + a, y0 + f, x0 + a, y0 + e, c);
+            fill_circle(cx, cy, U(2) + 1, c);
+            break;
+        }
+
+        case ICON_DISP:
+            round_rect_outline(x0 + U(2), y0 + U(4), U(20), U(14), U(1) + 1, c, bg);
+            thick_line(x0 + U(6), y0 + U(21), x0 + U(18), y0 + U(21), c);
+            thick_line(x0 + U(6), y0 + U(9),  x0 + U(14), y0 + U(9),  c);
+            thick_line(x0 + U(6), y0 + U(13), x0 + U(18), y0 + U(13), c);
+            break;
+
+        case ICON_VID:
+            round_rect_outline(x0 + U(2), y0 + U(6), U(14), U(12), U(2), c, bg);
+            thick_line(x0 + U(16), y0 + U(10), x0 + U(22), y0 + U(7),  c);
+            thick_line(x0 + U(22), y0 + U(7),  x0 + U(22), y0 + U(17), c);
+            thick_line(x0 + U(22), y0 + U(17), x0 + U(16), y0 + U(14), c);
+            break;
+
+        case ICON_CARD:
+            thick_line(x0 + U(6),  y0 + U(2),  x0 + U(15), y0 + U(2),  c);
+            thick_line(x0 + U(15), y0 + U(2),  x0 + U(20), y0 + U(7),  c);
+            thick_line(x0 + U(20), y0 + U(7),  x0 + U(20), y0 + U(22), c);
+            thick_line(x0 + U(20), y0 + U(22), x0 + U(6),  y0 + U(22), c);
+            thick_line(x0 + U(6),  y0 + U(22), x0 + U(6),  y0 + U(2),  c);
+            thick_line(x0 + U(9),  y0 + U(5),  x0 + U(9),  y0 + U(8),  c);
+            thick_line(x0 + U(12), y0 + U(5),  x0 + U(12), y0 + U(8),  c);
+            thick_line(x0 + U(15), y0 + U(5),  x0 + U(15), y0 + U(8),  c);
+            break;
+    }
+}
+
+#undef U
+
+/* ------------------------------------------------------------------ */
+/* status bar: mode, shots remaining, battery                         */
+/* ------------------------------------------------------------------ */
+
+/* The 1100D only reports Canon's battery bars (CONFIG_BATTERY_INFO is off),
+ * so the percentage is an estimate in 25% steps. Check the bar count on
+ * the camera: if a full battery reports fewer bars, lower this value. */
+#define BATTERY_FULL_BARS 3
+
+static int battery_percent(void)
+{
+    /* 3 bars: 0 -> 25%, 1 -> 50%, 2 -> 75%, 3 -> 100% */
+    int bars = COERCE(battery_level_bars, 0, BATTERY_FULL_BARS);
+    return (bars + 1) * 100 / (BATTERY_FULL_BARS + 1);
+}
+
+static void draw_battery(int x, int y, int pct, int c, int bg)
+{
+    round_rect_outline(x, y, 34, 16, 2, c, bg);
+    fill_rect(x + 34, y + 5, 3, 6, c);
+    fill_rect(x + 4, y + 4, MAX(2, 26 * pct / 100), 8, c);
+}
+
+static void draw_status(struct studio_colors * k)
+{
+    char buf[32];
+    int pct = battery_percent();
+
+    snprintf(buf, sizeof(buf), "%d%%", pct);
+    text(FONT_MED, 704, 22, 80, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
+    draw_battery(604, 25, pct, k->dim, k->bg);
+
+    snprintf(buf, sizeof(buf), "%s  %d", get_shootmode_name_short(shooting_mode), avail_shot);
+    text(FONT_MED, 590, 22, 200, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
+}
+
+/* ------------------------------------------------------------------ */
+/* footer key hints, drawn as the camera's own buttons                */
+/* ------------------------------------------------------------------ */
+
+enum { KEY_SET, KEY_MENU, KEY_DIAL, KEY_PAD };
+
+/* draws one glyph at x (vertical centre y), returns its width */
+static int draw_key_glyph(int key, int x, int y, int c, int bg)
+{
+    switch (key)
+    {
+        case KEY_SET:
+            ring(x + 15, y, 14, c);
+            text(FONT_SMALL, x + 15, y - 6, 26, FONT_ALIGN_CENTER, c, bg, "SET");
+            return 30;
+
+        case KEY_MENU:
+            round_rect_outline(x, y - 12, 50, 24, 6, c, bg);
+            text(FONT_SMALL, x + 25, y - 6, 44, FONT_ALIGN_CENTER, c, bg, "MENU");
+            return 50;
+
+        case KEY_DIAL:
+        {
+            /* half coin: flat side down, ridges along the curved edge */
+            int cx = x + 16, cy = y + 9;
+            for (int a = 200; a <= 1600; a += 200)
+            {
+                /* the sign of the angle depends on the y axis; draw both, the lower half is erased below */
+                draw_angled_line(cx, cy, 16,  a, c);
+                draw_angled_line(cx, cy, 16, -a, c);
+            }
+            fill_circle(cx, cy, 10, bg);
+            ring(cx, cy, 16, c);
+            fill_rect(x - 2, cy + 1, 36, 18, bg);
+            thick_line(x, cy, x + 32, cy, c);
+            return 32;
+        }
+
+        case KEY_PAD:
+            ring(x + 15, y, 14, c);
+            ring(x + 15, y, 4, c);
+            fill_circle(x + 15, y - 10, 2, c);
+            fill_circle(x + 15, y + 10, 2, c);
+            fill_circle(x + 5,  y,      2, c);
+            fill_circle(x + 25, y,      2, c);
+            return 30;
+    }
+    return 0;
+}
+
+static void draw_footer(struct studio_colors * k, const int * keys, const char ** labels, int count)
+{
+    int x = 24, y = 450;
+    for (int i = 0; i < count; i++)
+    {
+        x += draw_key_glyph(keys[i], x, y, k->dim, k->bg) + 8;
+        int fnt = FONT(FONT_MED, k->dim, k->bg);
+        bmp_printf(fnt, x, y - 12, "%s", labels[i]);
+        x += bmp_string_width(fnt, labels[i]) + 28;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Home                                                               */
+/* ------------------------------------------------------------------ */
+
+static void draw_home(struct studio_colors * k)
+{
+    text(FONT_LARGE, 24, 14, 300, FONT_ALIGN_LEFT, k->ink, k->bg, "Menu");
+    draw_status(k);
+
+    for (int i = 0; i < TAB_COUNT; i++)
+    {
+        int x = 16 + (i % 3) * 232;
+        int y = 62 + (i / 3) * 172;
+        int sel = (i == home_sel);
+        int fill = sel ? k->cursor : k->panel;
+        int ink = sel ? k->on_cursor : k->ink;
+
+        fill_round_rect(x, y, 224, 164, 16, fill);
+        if (studio_night && !sel)
+            round_rect_outline(x, y, 224, 164, 16, k->dim, k->bg);
+        draw_icon(tabs[i].icon, x + 112, y + 64, 60, ink, fill);
+        text(FONT_MED_LARGE, x + 112, y + 114, 208, FONT_ALIGN_CENTER, ink, fill, tabs[i].name);
+    }
+
+    static const int keys[] = { KEY_SET, KEY_MENU, KEY_PAD };
+    static const char * labels[] = { "Open", "Exit", "Move" };
+    draw_footer(k, keys, labels, 3);
+}
+
+/* ------------------------------------------------------------------ */
+/* tab page                                                           */
+/* ------------------------------------------------------------------ */
+
+/* wraps s into up to max_lines lines of max_w pixels */
+static void draw_wrapped(int font, int x, int y, int max_w, int line_h, int max_lines, int fg, int bg, const char * s)
+{
+    char line[64];
+    int fnt = FONT(font, fg, bg);
+    int lines = 0;
+
+    while (*s && lines < max_lines)
+    {
+        while (*s == ' ') s++;
+        int n = bmp_strlen_clipped(fnt, s, max_w);
+        int len = strlen(s);
+        if (n <= 0) break;
+        if (n < len)
+        {
+            /* break at the last space that fits */
+            int b = n;
+            while (b > 0 && s[b] != ' ') b--;
+            if (b > 0) n = b;
+        }
+        snprintf(line, MIN(n + 1, (int) sizeof(line)), "%s", s);
+        bmp_printf(fnt, x, y + lines * line_h, "%s", line);
+        s += n;
+        lines++;
+    }
+}
+
+static void draw_page(struct studio_colors * k)
+{
+    struct studio_page * page = &stack[depth - 1];
+    char title[48];
+    char name[MENU_MAX_NAME_LEN];
+    char value[MENU_MAX_VALUE_LEN];
+
+    snprintf(title, sizeof(title), "%s", page->submenu ? page->submenu->name : tabs[page->tab].name);
+
+    /* back chevron and title */
+    thick_line(30, 26, 20, 38, k->dim);
+    thick_line(20, 38, 30, 50, k->dim);
+    text(FONT_LARGE, 44, 20, 380, FONT_ALIGN_LEFT, k->ink, k->bg, title);
+    draw_status(k);
+
+    if (row_count == 0)
+    {
+        text(FONT_MED, 24, 100, 400, FONT_ALIGN_LEFT, k->dim, k->bg, "Nothing here yet.");
+    }
+
+    /* rows */
+    for (int j = 0; j < ROWS_VISIBLE && page->scroll + j < row_count; j++)
+    {
+        int i = page->scroll + j;
+        int y = 72 + j * 68;
+        int sel = (i == page->sel);
+        struct menu_display_info info;
+
+        menu_studio_entry_info(rows[i], &info);
+        snprintf(name, sizeof(name), "%s", info.name);
+        snprintf(value, sizeof(value), "%s", info.value);
+
+        int bg = sel ? k->cursor : k->bg;
+        if (sel)
+            fill_round_rect(8, y, 432, 62, 10, k->cursor);
+
+        int has_sub = entry_submenu(rows[i]) != 0;
+        int val_w = value[0] ? MIN(bmp_string_width(FONT(FONT_LARGE, 0, 0), value), 200) : 0;
+        if (has_sub && !value[0])
+            snprintf(value, sizeof(value), ">");
+
+        text(FONT_MED_LARGE, 24, y + 15, 400 - val_w - 16, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, bg, name);
+        text(FONT_LARGE, 424, y + 13, 200, FONT_ALIGN_RIGHT, sel ? k->on_cursor : k->ink, bg, value);
+    }
+
+    /* scroll bar */
+    if (row_count > ROWS_VISIBLE)
+    {
+        int bar_h = 336 * ROWS_VISIBLE / row_count;
+        int bar_y = 72 + 336 * page->scroll / row_count;
+        fill_round_rect(444, bar_y, 4, MAX(bar_h, 8), 2, k->dim);
+    }
+
+    /* detail panel */
+    fill_round_rect(456, 72, 248, 336, 14, k->panel);
+    if (studio_night)
+        round_rect_outline(456, 72, 248, 336, 14, k->dim, k->bg);
+
+    if (row_count > 0)
+    {
+        struct menu_entry * entry = rows[page->sel];
+        struct menu_display_info info;
+        char help[MENU_MAX_HELP_LEN];
+        char warning[MENU_MAX_WARNING_LEN];
+
+        menu_studio_entry_info(entry, &info);
+        snprintf(name, sizeof(name), "%s", info.name);
+        snprintf(value, sizeof(value), "%s", info.value);
+        snprintf(help, sizeof(help), "%s", info.help[0] ? info.help : (entry->help ? entry->help : ""));
+        snprintf(warning, sizeof(warning), "%s", info.warning);
+
+        /* per-choice help uses \n separators in ML; keep the first line */
+        char * nl = strchr(help, '\n');
+        if (nl) *nl = 0;
+
+        text(FONT_MED, 476, 88, 212, FONT_ALIGN_LEFT, k->dim, k->panel, name);
+
+        int y = 130;
+        if (value[0])
+        {
+            text(FONT_LARGE, 476, y, 212, FONT_ALIGN_LEFT, k->accent, k->panel, value);
+            y += 56;
+        }
+
+        /* previous, current and next value, for entries with a list of choices */
+        if (entry->choices && !entry->select)
+        {
+            int idx = SELECTED_INDEX(entry);
+            int n = NUM_CHOICES(entry);
+            for (int d = -1; d <= 1; d++)
+            {
+                int c = idx + d;
+                if (c < 0 || c >= n || !entry->choices[c]) continue;
+                char line[48];
+                snprintf(line, sizeof(line), "%s%s", d == 0 ? "> " : "  ", entry->choices[c]);
+                text(FONT_MED, 476, y + (d + 1) * 28, 212, FONT_ALIGN_LEFT, d == 0 ? k->ink : k->dim, k->panel, line);
+            }
+            y += 96;
+        }
+        else if (entry_submenu(entry))
+        {
+            text(FONT_MED, 476, y, 212, FONT_ALIGN_LEFT, k->dim, k->panel, "SET to open");
+            y += 40;
+        }
+
+        const char * body = warning[0] ? warning : help[0] ? help : "SET to change, MENU to go back.";
+        draw_wrapped(FONT_MED, 476, y, 212, 26, MIN(3, (400 - y) / 26), warning[0] ? k->accent : k->ink, k->panel, body);
+    }
+
+    static const int keys[] = { KEY_SET, KEY_MENU, KEY_DIAL, KEY_PAD };
+    static const char * labels[] = { "Edit", "Back", "Value", "Move" };
+    draw_footer(k, keys, labels, 4);
+}
+
+void studio_display(void)
+{
+    struct studio_colors k = colors();
+
+    fill_rect(0, 0, 720, 480, k.bg);
+
+    menu_studio_lock();
+    build_rows();
+    if (depth == 0)
+        draw_home(&k);
+    else
+        draw_page(&k);
+    menu_studio_unlock();
+}
+
+/* ------------------------------------------------------------------ */
+/* keys                                                               */
+/* ------------------------------------------------------------------ */
+
+static void push_page(int tab, struct menu * submenu)
+{
+    if (depth >= MAX_DEPTH)
+        return;
+    stack[depth] = (struct studio_page) { .tab = tab, .submenu = submenu, .sel = 0, .scroll = 0 };
+    depth++;
+}
+
+static struct menu_entry * selected_entry(void)
+{
+    if (depth == 0)
+        return 0;
+    menu_studio_lock();
+    build_rows();
+    struct menu_entry * e = row_count ? rows[stack[depth - 1].sel] : 0;
+    menu_studio_unlock();
+    return e;
+}
+
+static void page_move(int delta)
+{
+    struct studio_page * page = &stack[depth - 1];
+    menu_studio_lock();
+    build_rows();
+    if (row_count)
+        page->sel = MOD(page->sel + delta, row_count);
+    build_rows();
+    menu_studio_unlock();
+}
+
+static void page_change(int delta)
+{
+    struct menu_entry * e = selected_entry();
+    if (!e)
+        return;
+    if (entry_submenu(e))
+    {
+        if (delta > 0)
+            push_page(stack[depth - 1].tab, entry_submenu(e));
+        return;
+    }
+    menu_studio_entry_select(e, delta > 0 ? 0 : 1);
+}
+
+static void page_set(void)
+{
+    struct menu_entry * e = selected_entry();
+    if (!e)
+        return;
+    struct menu * sub = entry_submenu(e);
+    if (sub)
+        push_page(stack[depth - 1].tab, sub);
+    else
+        menu_studio_entry_select(e, 0);
+}
+
+static void page_q(void)
+{
+    struct menu_entry * e = selected_entry();
+    if (!e)
+        return;
+    struct menu * sub = entry_submenu(e);
+    if (e->select_Q)
+        menu_studio_entry_select(e, 2);
+    else if (sub)
+        push_page(stack[depth - 1].tab, sub);
+}
+
+int studio_handle_key(struct event * event)
+{
+    int home = (depth == 0);
+
+    switch (event->param)
+    {
+        case BGMT_MENU:
+            if (home)
+                gui_stop_menu();
+            else
+                depth--;
+            return 0;
+
+        case BGMT_PRESS_HALFSHUTTER:
+            gui_stop_menu();
+            return 1;
+
+        case BGMT_PRESS_UP:
+            if (home) home_sel = MOD(home_sel - 3, TAB_COUNT);
+            else page_move(-1);
+            return 0;
+
+        case BGMT_PRESS_DOWN:
+            if (home) home_sel = MOD(home_sel + 3, TAB_COUNT);
+            else page_move(1);
+            return 0;
+
+        case BGMT_PRESS_LEFT:
+            if (home) home_sel = MOD(home_sel - 1, TAB_COUNT);
+            else page_change(-1);
+            return 0;
+
+        case BGMT_PRESS_RIGHT:
+            if (home) home_sel = MOD(home_sel + 1, TAB_COUNT);
+            else page_change(1);
+            return 0;
+
+        /* main dial: moves on Home, changes the value on a page */
+        case BGMT_WHEEL_LEFT:
+        case BGMT_WHEEL_UP:
+            if (home) home_sel = MOD(home_sel - 1, TAB_COUNT);
+            else page_change(-1);
+            return 0;
+
+        case BGMT_WHEEL_RIGHT:
+        case BGMT_WHEEL_DOWN:
+            if (home) home_sel = MOD(home_sel + 1, TAB_COUNT);
+            else page_change(1);
+            return 0;
+
+        case BGMT_PRESS_SET:
+            if (home) push_page(home_sel, 0);
+            else page_set();
+            return 0;
+
+        case BGMT_UNPRESS_SET:
+            return 0;   /* keep Canon's dialog underneath from redrawing */
+
+        case BGMT_Q:
+            if (!home) page_q();
+            return 0;
+
+        case BGMT_INFO:
+        case BGMT_PLAY:
+            return 0;   /* reserved for later phases; never fall through to Canon */
+    }
+
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* key router: owns MENU and Trash outside the menu                   */
+/* ------------------------------------------------------------------ */
+
+static void open_canon_menu_task(void)
+{
+    if (gui_menu_shown())
+    {
+        gui_stop_menu();
+        msleep(300);
+    }
+    /* a fake MENU press passes the router untouched */
+    fake_simple_button(BGMT_MENU);
+}
+
+int handle_studio_router(struct event * event)
+{
+    if (!studio_enabled || IS_FAKE(event))
+        return 1;
+
+    if (gui_menu_shown() || gui_state != GUISTATE_IDLE)
+        return 1;
+
+    if (event->param == BGMT_MENU)
+    {
+        gui_open_menu();
+        return 0;
+    }
+
+    /* The 1100D sends no event when MENU is released, so a long press
+     * can't be detected. Trash (unused while shooting) opens Canon's
+     * menu instead; in playback Trash still deletes as usual. */
+    if (event->param == BGMT_TRASH)
+    {
+        fake_simple_button(BGMT_MENU);
+        return 0;
+    }
+
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Studio's own menu entries                                          */
+/* ------------------------------------------------------------------ */
+
+static MENU_SELECT_FUNC(open_canon_menu_select)
+{
+    run_in_separate_task(open_canon_menu_task, 0);
+}
+
+/* Drive mode: ML already changes this property safely (lens_set_drivemode) */
+static const int drive_values[] = {
+    DRIVE_SINGLE, DRIVE_CONTINUOUS, DRIVE_SELFTIMER_REMOTE, DRIVE_SELFTIMER_2SEC, DRIVE_SELFTIMER_CONTINUOUS,
+};
+static const char * drive_names[] = {
+    "Single", "Continuous", "10s timer", "2s timer", "10s timer + C",
+};
+
+static int drive_index(void)
+{
+    for (int i = 0; i < COUNT(drive_values); i++)
+        if (drive_values[i] == drive_mode)
+            return i;
+    return -1;
+}
+
+static MENU_SELECT_FUNC(drive_select)
+{
+    int i = drive_index();
+    i = (i < 0) ? 0 : MOD(i + delta, COUNT(drive_values));
+    lens_set_drivemode(drive_values[i]);
+}
+
+static MENU_UPDATE_FUNC(drive_update)
+{
+    int i = drive_index();
+    if (i >= 0)
+        MENU_SET_VALUE("%s", drive_names[i]);
+    else
+        MENU_SET_VALUE("Other (%d)", drive_mode);
+}
+
+/* Metering and AF mode are shown but not changed yet: their values on
+ * the 1100D need checking on the camera before writing them. */
+static MENU_UPDATE_FUNC(metering_update)
+{
+    switch (metering_mode)
+    {
+        case 3:  MENU_SET_VALUE("Evaluative"); break;
+        case 4:  MENU_SET_VALUE("Partial"); break;
+        case 5:  MENU_SET_VALUE("Center"); break;
+        default: MENU_SET_VALUE("%d", metering_mode); break;
+    }
+    MENU_SET_HELP("Shown only for now. Change it with Canon's Q screen.");
+}
+
+static MENU_UPDATE_FUNC(af_mode_update)
+{
+    switch (af_mode)
+    {
+        case AF_MODE_ONE_SHOT:     MENU_SET_VALUE("One Shot"); break;
+        case AF_MODE_MANUAL_FOCUS: MENU_SET_VALUE("Manual"); break;
+        default:                   MENU_SET_VALUE("%d", af_mode); break;
+    }
+    MENU_SET_HELP("Shown only for now. Change it with Canon's Q screen.");
+}
+
+static struct menu_entry studio_shoot_menu[1] = {
+    {
+        .name   = "Drive mode",
+        .select = drive_select,
+        .update = drive_update,
+        .help   = "Single, continuous or self-timer.",
+    },
+};
+
+static struct menu_entry studio_expo_menu[1] = {
+    {
+        .name   = "Metering",
+        .update = metering_update,
+        .icon_type = IT_ALWAYS_ON,
+    },
+};
+
+static struct menu_entry studio_focus_menu[1] = {
+    {
+        .name   = "AF mode",
+        .update = af_mode_update,
+        .icon_type = IT_ALWAYS_ON,
+    },
+};
+
+static struct menu_entry studio_display_menu[1] = {
+    {
+        .name   = "Night red",
+        .priv   = &studio_night,
+        .max    = 1,
+        .help   = "Turns every Studio screen red on black, for astro.",
+    },
+};
+
+static struct menu_entry studio_prefs_menu[2] = {
+    {
+        .name   = "Studio interface",
+        .priv   = &studio_enabled,
+        .max    = 1,
+        .help   = "OFF brings back the classic ML menu, opened with Trash.",
+    },
+    {
+        .name   = "Open Canon menu",
+        .select = open_canon_menu_select,
+        .icon_type = IT_ACTION,
+        .help   = "Canon's own menu, for sensor cleaning or firmware update.",
+    },
+};
+
+static void studio_init()
+{
+    menu_add("Shoot",   studio_shoot_menu,   COUNT(studio_shoot_menu));
+    menu_add("Expo",    studio_expo_menu,    COUNT(studio_expo_menu));
+    menu_add("Focus",   studio_focus_menu,   COUNT(studio_focus_menu));
+    menu_add("Display", studio_display_menu, COUNT(studio_display_menu));
+    menu_add("Prefs",   studio_prefs_menu,   COUNT(studio_prefs_menu));
+}
+
+INIT_FUNC(__FILE__, studio_init);

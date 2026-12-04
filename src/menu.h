@@ -369,6 +369,13 @@ extern MENU_UPDATE_FUNC(menu_advanced_update);
 //~ #define MENU_WARNING_COLOR 254
 //~ #endif
 
+/* used by Studio (src/studio.c) to show and change ML menu entries */
+struct menu * menu_get_root();
+void menu_studio_lock(void);
+void menu_studio_unlock(void);
+void menu_studio_entry_info(struct menu_entry * entry, struct menu_display_info * info);
+void menu_studio_entry_select(struct menu_entry * entry, int mode); /* 0 = increment, 1 = decrement, 2 = Q */
+
 /* post a redraw event to menu task */
 void menu_redraw();
 

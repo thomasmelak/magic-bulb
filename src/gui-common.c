@@ -11,6 +11,7 @@
 #include <lens.h>
 #include <config.h>
 #include <lvinfo.h>
+#include "studio.h"
 
 #if defined(FEATURE_AF_PATTERNS)
 #include <af_patterns.h>
@@ -524,6 +525,7 @@ int handle_common_events_by_feature(struct event * event)
     if (handle_swap_info_play(event) == 0) return 0;
     #endif
 
+    if (handle_studio_router(event) == 0) return 0;
     if (handle_ml_menu_erase(event) == 0) return 0;
     if (handle_ml_menu_keys(event) == 0) return 0;
     
