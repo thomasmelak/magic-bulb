@@ -43,6 +43,13 @@ void bmp_putpixel(int x, int y, uint8_t c)
     if (x >= 0 && x < 720 && y >= 0 && y < 480) fb[y][x] = c;
 }
 
+void bmp_fill(uint8_t c, int x, int y, int w, int h)
+{
+    for (int i = 0; i < h; i++)
+        for (int j = 0; j < w; j++)
+            bmp_putpixel(x + j, y + i, c);
+}
+
 void fill_circle(int x, int y, int r, int c)
 {
     for (int dy = -r; dy <= r; dy++)
@@ -103,7 +110,7 @@ static void load_font(int id, const char * name)
 /* Studio's fonts: slots 5 and 6, as on the camera after ML's five */
 uint32_t font_by_name(char * file, uint32_t fg, uint32_t bg)
 {
-    int id = streq(file, "studio24") ? 5 : 6;
+    int id = streq(file, "studio28") ? 5 : 6;
     if (!load_font_from(id, studio_fonts_dir ? studio_fonts_dir : fonts_dir, file))
         return FONT_CANON;
     return FONT_DYN(id, fg, bg);

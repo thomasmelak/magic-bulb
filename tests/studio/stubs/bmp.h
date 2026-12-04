@@ -26,6 +26,7 @@
 #define COLOR_GRAY(p) (38 + (p) * 41 / 100)
 #define ICON_ML_SUBMENU -100
 void bmp_putpixel(int x, int y, uint8_t c);
+void bmp_fill(uint8_t c, int x, int y, int w, int h);
 void fill_circle(int x, int y, int r, int c);
 void draw_circle(int x, int y, int r, int c);
 void draw_line(int x1, int y1, int x2, int y2, int c);

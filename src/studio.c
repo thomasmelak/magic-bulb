@@ -216,8 +216,10 @@ static struct studio_colors colors(void)
 /* fonts                                                              */
 /* ------------------------------------------------------------------ */
 
-/* Two condensed fonts from the card (data/fonts/studio24.rbf and
- * studio34.rbf, made with tools/fonts/ttf2rbf.py). ML has room for two
+/* Two fonts from the card (data/fonts/studio28.rbf and studio36.rbf,
+ * JetBrains Mono Bold made with tools/fonts/ttf2rbf.py). The 1100D
+ * screen has far fewer dots than the 720x480 overlay, so thin or small
+ * text breaks up; both sizes are bold and no text is smaller than 28 px. ML has room for two
  * more fonts next to its own five, so Studio uses one small and one
  * large size. Missing files fall back to ML's stock fonts. */
 static int studio_font_s = 0;
@@ -229,10 +231,10 @@ static void load_fonts(void)
 {
     if (studio_font_s && studio_font_l)
         return;
-    studio_font_s = font_by_name("studio24", COLOR_WHITE, COLOR_BLACK);
+    studio_font_s = font_by_name("studio28", COLOR_WHITE, COLOR_BLACK);
     if (FONT_ID(studio_font_s) == FONT_ID(FONT_CANON))
         studio_font_s = FONT_MED;
-    studio_font_l = font_by_name("studio34", COLOR_WHITE, COLOR_BLACK);
+    studio_font_l = font_by_name("studio36", COLOR_WHITE, COLOR_BLACK);
     if (FONT_ID(studio_font_l) == FONT_ID(FONT_CANON))
         studio_font_l = FONT_LARGE;
 }
@@ -243,9 +245,7 @@ static void load_fonts(void)
 
 static void fill_rect(int x, int y, int w, int h, int c)
 {
-    for (int i = 0; i < h; i++)
-        for (int j = 0; j < w; j++)
-            bmp_putpixel(x + j, y + i, c);
+    bmp_fill(c, x, y, w, h);
 }
 
 static void fill_round_rect(int x, int y, int w, int h, int r, int c)
@@ -401,70 +401,8 @@ static void draw_status(struct studio_colors * k)
     text(FS, 704, 21, 80, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
     draw_battery(604, 25, pct, k->dim, k->bg);
 
-    snprintf(buf, sizeof(buf), "%s  %d", get_shootmode_name_short(shooting_mode), avail_shot);
+    snprintf(buf, sizeof(buf), "%d", avail_shot);
     text(FS, 590, 21, 200, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
-}
-
-/* ------------------------------------------------------------------ */
-/* footer key hints, drawn as the camera's own buttons                */
-/* ------------------------------------------------------------------ */
-
-enum { KEY_SET, KEY_MENU, KEY_DIAL, KEY_PAD };
-
-/* draws one glyph at x (vertical centre y), returns its width */
-static int draw_key_glyph(int key, int x, int y, int c, int bg)
-{
-    switch (key)
-    {
-        case KEY_SET:
-            ring(x + 15, y, 14, c);
-            text(FONT_SMALL, x + 15, y - 6, 26, FONT_ALIGN_CENTER, c, bg, "SET");
-            return 30;
-
-        case KEY_MENU:
-            round_rect_outline(x, y - 12, 50, 24, 6, c, bg);
-            text(FONT_SMALL, x + 25, y - 6, 44, FONT_ALIGN_CENTER, c, bg, "MENU");
-            return 50;
-
-        case KEY_DIAL:
-        {
-            /* half coin: flat side down, ridges along the curved edge */
-            int cx = x + 16, cy = y + 9;
-            for (int a = 200; a <= 1600; a += 200)
-            {
-                /* the sign of the angle depends on the y axis; draw both, the lower half is erased below */
-                draw_angled_line(cx, cy, 16,  a, c);
-                draw_angled_line(cx, cy, 16, -a, c);
-            }
-            fill_circle(cx, cy, 10, bg);
-            ring(cx, cy, 16, c);
-            fill_rect(x - 2, cy + 1, 36, 18, bg);
-            thick_line(x, cy, x + 32, cy, c);
-            return 32;
-        }
-
-        case KEY_PAD:
-            ring(x + 15, y, 14, c);
-            ring(x + 15, y, 4, c);
-            fill_circle(x + 15, y - 10, 2, c);
-            fill_circle(x + 15, y + 10, 2, c);
-            fill_circle(x + 5,  y,      2, c);
-            fill_circle(x + 25, y,      2, c);
-            return 30;
-    }
-    return 0;
-}
-
-static void draw_footer(struct studio_colors * k, const int * keys, const char ** labels, int count)
-{
-    int x = 24, y = 450;
-    for (int i = 0; i < count; i++)
-    {
-        x += draw_key_glyph(keys[i], x, y, k->dim, k->bg) + 8;
-        int fnt = FONT(FS, k->dim, k->bg);
-        bmp_printf(fnt, x, y - 12, "%s", labels[i]);
-        x += bmp_string_width(fnt, labels[i]) + 28;
-    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -479,21 +417,17 @@ static void draw_home(struct studio_colors * k)
     for (int i = 0; i < TAB_COUNT; i++)
     {
         int x = 16 + (i % 3) * 232;
-        int y = 62 + (i / 3) * 172;
+        int y = 64 + (i / 3) * 204;
         int sel = (i == home_sel);
         int fill = sel ? k->cursor : k->panel;
         int ink = sel ? k->on_cursor : k->ink;
 
-        fill_round_rect(x, y, 224, 164, 16, fill);
+        fill_round_rect(x, y, 224, 196, 16, fill);
         if (studio_night && !sel)
-            round_rect_outline(x, y, 224, 164, 16, k->dim, k->bg);
-        draw_icon(tabs[i].icon, x + 112, y + 64, 60, ink, fill);
-        text(FL, x + 112, y + 114, 208, FONT_ALIGN_CENTER, ink, fill, tabs[i].name);
+            round_rect_outline(x, y, 224, 196, 16, k->dim, k->bg);
+        draw_icon(tabs[i].icon, x + 112, y + 72, 64, ink, fill);
+        text(FL, x + 112, y + 132, 208, FONT_ALIGN_CENTER, ink, fill, tabs[i].name);
     }
-
-    static const int keys[] = { KEY_SET, KEY_MENU, KEY_PAD };
-    static const char * labels[] = { "Open", "Exit", "Move" };
-    draw_footer(k, keys, labels, 3);
 }
 
 /* ------------------------------------------------------------------ */
@@ -551,7 +485,7 @@ static void draw_page(struct studio_colors * k)
     for (int j = 0; j < ROWS_VISIBLE && page->scroll + j < row_count; j++)
     {
         int i = page->scroll + j;
-        int y = 72 + j * 68;
+        int y = 72 + j * 78;
         int sel = (i == page->sel);
         struct menu_display_info info;
 
@@ -561,29 +495,29 @@ static void draw_page(struct studio_colors * k)
 
         int bg = sel ? k->cursor : k->bg;
         if (sel)
-            fill_round_rect(8, y, 432, 62, 10, k->cursor);
+            fill_round_rect(8, y, 432, 70, 10, k->cursor);
 
         int has_sub = entry_submenu(rows[i]) != 0;
         int val_w = value[0] ? MIN(bmp_string_width(FONT(FL, 0, 0), value), 200) : 0;
         if (has_sub && !value[0])
             snprintf(value, sizeof(value), ">");
 
-        text(FL, 24, y + 14, 400 - val_w - 16, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, bg, name);
-        text(FL, 424, y + 14, 200, FONT_ALIGN_RIGHT, sel ? k->on_cursor : k->ink, bg, value);
+        text(FL, 24, y + 16, 400 - val_w - 16, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, bg, name);
+        text(FL, 424, y + 16, 200, FONT_ALIGN_RIGHT, sel ? k->on_cursor : k->ink, bg, value);
     }
 
     /* scroll bar */
     if (row_count > ROWS_VISIBLE)
     {
-        int bar_h = 336 * ROWS_VISIBLE / row_count;
-        int bar_y = 72 + 336 * page->scroll / row_count;
+        int bar_h = 382 * ROWS_VISIBLE / row_count;
+        int bar_y = 72 + 382 * page->scroll / row_count;
         fill_round_rect(444, bar_y, 4, MAX(bar_h, 8), 2, k->dim);
     }
 
     /* detail panel */
-    fill_round_rect(456, 72, 248, 336, 14, k->panel);
+    fill_round_rect(456, 72, 248, 392, 14, k->panel);
     if (studio_night)
-        round_rect_outline(456, 72, 248, 336, 14, k->dim, k->bg);
+        round_rect_outline(456, 72, 248, 392, 14, k->dim, k->bg);
 
     if (row_count > 0)
     {
@@ -602,13 +536,13 @@ static void draw_page(struct studio_colors * k)
         char * nl = strchr(help, '\n');
         if (nl) *nl = 0;
 
-        text(FS, 476, 88, 212, FONT_ALIGN_LEFT, k->dim, k->panel, name);
+        text(FS, 476, 86, 212, FONT_ALIGN_LEFT, k->dim, k->panel, name);
 
-        int y = 130;
+        int y = 128;
         if (value[0])
         {
             text(FL, 476, y, 212, FONT_ALIGN_LEFT, k->accent, k->panel, value);
-            y += 56;
+            y += 58;
         }
 
         /* previous, current and next value, for entries with a list of choices */
@@ -622,9 +556,9 @@ static void draw_page(struct studio_colors * k)
                 if (c < 0 || c >= n || !entry->choices[c]) continue;
                 char line[48];
                 snprintf(line, sizeof(line), "%s%s", d == 0 ? "> " : "  ", entry->choices[c]);
-                text(FS, 476, y + (d + 1) * 28, 212, FONT_ALIGN_LEFT, d == 0 ? k->ink : k->dim, k->panel, line);
+                text(FS, 476, y + (d + 1) * 32, 212, FONT_ALIGN_LEFT, d == 0 ? k->ink : k->dim, k->panel, line);
             }
-            y += 96;
+            y += 108;
         }
         else if (entry_submenu(entry))
         {
@@ -633,12 +567,8 @@ static void draw_page(struct studio_colors * k)
         }
 
         const char * body = warning[0] ? warning : help[0] ? help : "SET to change, MENU to go back.";
-        draw_wrapped(FS, 476, y, 212, 26, MIN(3, (400 - y) / 26), warning[0] ? k->accent : k->ink, k->panel, body);
+        draw_wrapped(FS, 476, y, 212, 32, MIN(4, (456 - y) / 32), warning[0] ? k->accent : k->ink, k->panel, body);
     }
-
-    static const int keys[] = { KEY_SET, KEY_MENU, KEY_DIAL, KEY_PAD };
-    static const char * labels[] = { "Edit", "Back", "Value", "Move" };
-    draw_footer(k, keys, labels, 4);
 }
 
 void studio_display(void)
