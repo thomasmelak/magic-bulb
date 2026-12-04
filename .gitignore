@@ -81,3 +81,4 @@ syntax: regexp
 # magic-bulb: keep CI and Docker files
 !.github
 !.github/**
+/build/

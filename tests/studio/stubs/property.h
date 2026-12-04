@@ -1,0 +1,9 @@
+#pragma once
+#include "propvalues.h"
+#define AF_MODE_ONE_SHOT 0
+#define AF_MODE_MANUAL_FOCUS 3
+#define DRIVE_SINGLE 0
+#define DRIVE_CONTINUOUS 1
+#define DRIVE_SELFTIMER_REMOTE 0x10
+#define DRIVE_SELFTIMER_2SEC 0x11
+#define DRIVE_SELFTIMER_CONTINUOUS 7
