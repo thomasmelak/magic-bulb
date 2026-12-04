@@ -58,3 +58,16 @@ The footer shows the camera's own buttons, drawn as small outline glyphs with on
 - MENU opens Home; SET opens a tab; MENU goes back one level; long-press MENU opens Canon's menu.
 - Cross keys move the cursor; the main dial changes the value under it.
 - Night red lives in the Display tab and applies to every screen, including the shooting overlays.
+
+## Phase 1 status
+
+Built in `src/studio.c`: Home, tab pages with the detail panel, the footer key glyphs, the status bar and Night red. Screens rendered off the camera are in [`screens/`](screens/).
+
+Differences from this spec, for now:
+
+- **Canon's menu opens with Trash, not a long press of MENU.** The 1100D sends no event when MENU is released, so a long press can't be detected. Card & camera → Open Canon menu also opens it.
+- **Fonts are Magic Lantern's stock sans fonts** (23, 28 and 32 px). The condensed card font and the 64/46 px detail values need a new RBF font file, which is planned for later.
+- **The changed-from-default colour isn't shown yet.** ML entries don't record their defaults in one place.
+- **Battery percentage is an estimate** from Canon's bars, in 25% steps. `BATTERY_FULL_BARS` in `src/studio.c` assumes 3 bars when full; this needs checking on the camera.
+- **Metering and AF mode are shown but not changed yet.** Their property values on the 1100D need checking on the camera before Studio writes them. Drive mode is changed, through the same call ML already uses.
+- **Image quality, the quick screen (Q) and the shooting screen (INFO) are phase 2.**
