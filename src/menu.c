@@ -294,6 +294,10 @@ static int get_beta_timestamp()
 }
 static int beta_should_warn()
 {
+    /* Studio has its own look and skips ML's development-snapshot notice */
+    if (studio_is_active())
+        return 0;
+
     int t = get_beta_timestamp();
     return beta_warn != t;
 }
