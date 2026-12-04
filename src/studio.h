@@ -32,6 +32,12 @@ void studio_draw_logo(int cx, int cy, int s, int glass, int metal, int bg);
 /* full-screen startup screen */
 void studio_draw_splash(void);
 
+/* photo mode: draws the shooting screen in place of Canon's INFO screen (show=0 gives it back) */
+void studio_shoot_screen_tick(int show);
+
+/* Live View top and bottom info bars */
+void studio_draw_lv_bars(int top, int bottom);
+
 /* platform hooks (the off-camera renderer has its own) */
 void studio_palette_yuv(int i, int * y, int * u, int * v);
 unsigned char * studio_read_file(const char * path, int * size);

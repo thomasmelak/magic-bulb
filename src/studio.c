@@ -23,6 +23,7 @@
 #include "shoot.h"
 #include "studio.h"
 #include "zebra.h"
+#include "lvinfo.h"
 
 #ifndef STUDIO_HOST
 #include "fio-ml.h"
@@ -117,9 +118,61 @@ static int home_sel = 0;
 static struct menu_entry * rows[MAX_ROWS];
 static int row_count = 0;
 
+/* ------------------------------------------------------------------ */
+/* shooting screen and Quick screen                                   */
+/* ------------------------------------------------------------------ */
+
+/* The shooting screen replaces Canon's INFO screen in photo mode. The
+ * Quick screen (Q button) is the same layout with a cursor: the dial
+ * changes the selected setting. Settings Magic Bulb can't change yet
+ * (quality, metering, AF) open Canon's own Q screen with SET. */
+
+enum { QK_MENU, QK_EC, QK_DRIVE, QK_CANON, QK_INFO };
+
+struct quick_item
+{
+    const char * label;
+    int kind;
+    const char * menu;      /* QK_MENU: ML menu and entry that change it */
+    const char * entry;
+    const char * lvinfo;    /* where the displayed value comes from, if not the entry */
+};
+
+/* 0..2 hero tiles, 3 exposure scale, 4..11 chips */
+static const struct quick_item quick_items[] = {
+    { "Shutter",  QK_MENU,  "Expo", "Shutter",       "Shutter" },
+    { "Aperture", QK_MENU,  "Expo", "Aperture",      "Aperture" },
+    { "ISO",      QK_MENU,  "Expo", "ISO",           "ISO" },
+    { "Exposure", QK_EC,    0, 0, 0 },
+    { "WB",       QK_MENU,  "Expo", "White Balance", "White Balance" },
+    { "Style",    QK_MENU,  "Expo", "Picture Style", 0 },
+    { "Quality",  QK_CANON, 0, 0,                    "Pic Quality" },
+    { "Drive",    QK_DRIVE, 0, 0, 0 },
+    { "Metering", QK_CANON, 0, 0, 0 },
+    { "Focus",    QK_CANON, 0, 0, 0 },
+    { "ALO",      QK_CANON, 0, 0,                    "ALO/HTP" },
+    { "Card",     QK_INFO,  0, 0,                    "Free space" },
+};
+#define QUICK_COUNT COUNT(quick_items)
+
+/* rows of the cursor grid, for up/down */
+static const int quick_rows[4][2] = { { 0, 3 }, { 3, 4 }, { 4, 8 }, { 8, 12 } };
+
+static int quick_mode = 0;      /* the menu is showing the Quick screen */
+static int quick_pending = 0;   /* Q was pressed; the next menu open is Quick */
+static int quick_sel = 0;
+
+struct studio_colors;
+static void draw_quick(struct studio_colors * k);
+static void quick_change(int delta);
+static void quick_move_row(int dir);
+static void open_canon_q_task(void);
+
 void studio_on_menu_open(void)
 {
     depth = 0;
+    quick_mode = quick_pending;
+    quick_pending = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -246,6 +299,8 @@ static struct studio_colors colors(void)
  * fonts are used. */
 #define FS 0
 #define FL 1
+#define FH 2      /* hero numbers on the shooting screen */
+#define FONT_COUNT 3
 
 struct mbf
 {
@@ -254,7 +309,7 @@ struct mbf
     const uint8_t * bits;
 };
 
-static struct mbf mbf_fonts[2];
+static struct mbf mbf_fonts[FONT_COUNT];
 static int fonts_tried = 0;
 
 static int mbf_parse(struct mbf * f, const uint8_t * d, int size)
@@ -278,8 +333,10 @@ static void load_fonts(void)
     if (fonts_tried)
         return;
     fonts_tried = 1;
-    static const char * const files[2] = { "ML/FONTS/STUDIO28.MBF", "ML/FONTS/STUDIO36.MBF" };
-    for (int i = 0; i < 2; i++)
+    static const char * const files[FONT_COUNT] = {
+        "ML/FONTS/STUDIO28.MBF", "ML/FONTS/STUDIO36.MBF", "ML/FONTS/STUDIO56.MBF",
+    };
+    for (int i = 0; i < FONT_COUNT; i++)
     {
         int size = 0;
         uint8_t * d = studio_read_file(files[i], &size);
@@ -291,7 +348,7 @@ static void load_fonts(void)
 /* stock font used when the MBF file is missing */
 static int stock_font(int font)
 {
-    return font == FL ? FONT_LARGE : FONT_MED;
+    return font == FS ? FONT_MED : FONT_LARGE;
 }
 
 static int char_width(struct mbf * f, unsigned char c)
@@ -451,11 +508,43 @@ static void ring(int x, int y, int r, int c)
     draw_circle(x, y, r - 1, c);
 }
 
+/* ML's own font has symbol characters at 0x7F..0x9F; spell them out */
+static void expand_symbols(const char * in, char * out, int size)
+{
+    int n = 0;
+    for (; *in && n < size - 1; in++)
+    {
+        unsigned char c = *in;
+        const char * rep = 0;
+        char one[2] = { c, 0 };
+        switch (c)
+        {
+            case 0x7F: rep = "..."; break;
+            case 0x80: rep = "ISO "; break;
+            case 0x81: rep = "f/"; break;
+            case 0x82: rep = "1/"; break;
+            case 0x83: rep = "\xb0"; break;
+            case 0x84: rep = "\xb5"; break;
+            case 0x85: rep = "\xb1"; break;
+            case 0x87: rep = "\xb7"; break;
+            case 0x88: rep = "x"; break;
+            case 0x89: rep = "c"; break;
+            case 0x8A: rep = "m"; break;
+            case 0x8B: rep = "inf"; break;
+            case 0x8C: rep = "!"; break;
+            default:   rep = (c >= 0x80 && c < 0xA0) ? "" : one; break;
+        }
+        while (*rep && n < size - 1)
+            out[n++] = *rep++;
+    }
+    out[n] = 0;
+}
+
 /* text, clipped to max_w pixels; align is FONT_ALIGN_LEFT / CENTER / RIGHT relative to x */
 static void text(int font, int x, int y, int max_w, int align, int fg, int bg, const char * s)
 {
     char buf[64];
-    snprintf(buf, sizeof(buf), "%s", s);
+    expand_symbols(s, buf, sizeof(buf));
     int n = chars_fitting(font, buf, max_w);
     if (n >= 0 && n < (int) sizeof(buf))
         buf[n] = 0;
@@ -661,7 +750,10 @@ static void draw_home(struct studio_colors * k)
 static void draw_wrapped(int font, int x, int y, int max_w, int line_h, int max_lines, int fg, int bg, const char * s)
 {
     char line[64];
+    char expanded[256];
     int lines = 0;
+    expand_symbols(s, expanded, sizeof(expanded));
+    s = expanded;
 
     while (*s && lines < max_lines)
     {
@@ -800,6 +892,12 @@ void studio_display(void)
     load_fonts();
     fill_rect(0, 0, 720, 480, k.bg);
 
+    if (quick_mode)
+    {
+        draw_quick(&k);
+        return;
+    }
+
     menu_studio_lock();
     build_rows();
     if (depth == 0)
@@ -881,8 +979,65 @@ static void page_q(void)
         push_page(stack[depth - 1].tab, sub);
 }
 
+static int quick_handle_key(struct event * event)
+{
+    switch (event->param)
+    {
+        case BGMT_Q:
+        case BGMT_MENU:
+            gui_stop_menu();
+            return 0;
+
+        case BGMT_PRESS_HALFSHUTTER:
+            gui_stop_menu();
+            return 1;
+
+        case BGMT_PRESS_LEFT:
+            quick_sel = MOD(quick_sel - 1, (int) QUICK_COUNT);
+            return 0;
+
+        case BGMT_PRESS_RIGHT:
+            quick_sel = MOD(quick_sel + 1, (int) QUICK_COUNT);
+            return 0;
+
+        case BGMT_PRESS_UP:
+            quick_move_row(-1);
+            return 0;
+
+        case BGMT_PRESS_DOWN:
+            quick_move_row(1);
+            return 0;
+
+        case BGMT_WHEEL_LEFT:
+        case BGMT_WHEEL_UP:
+            quick_change(-1);
+            return 0;
+
+        case BGMT_WHEEL_RIGHT:
+        case BGMT_WHEEL_DOWN:
+            quick_change(1);
+            return 0;
+
+        case BGMT_PRESS_SET:
+            if (quick_items[quick_sel].kind == QK_CANON)
+                run_in_separate_task(open_canon_q_task, 0);
+            else
+                quick_change(1);
+            return 0;
+
+        case BGMT_UNPRESS_SET:
+        case BGMT_INFO:
+        case BGMT_PLAY:
+            return 0;
+    }
+    return 1;
+}
+
 int studio_handle_key(struct event * event)
 {
+    if (quick_mode)
+        return quick_handle_key(event);
+
     int home = (depth == 0);
 
     switch (event->param)
@@ -976,6 +1131,15 @@ int handle_studio_router(struct event * event)
 
     if (event->param == BGMT_MENU)
     {
+        quick_pending = 0;
+        gui_open_menu();
+        return 0;
+    }
+
+    /* Q opens Magic Bulb's Quick screen (Canon's stays reachable from it) */
+    if (event->param == BGMT_Q)
+    {
+        quick_pending = 1;
         gui_open_menu();
         return 0;
     }
@@ -1100,6 +1264,330 @@ static struct menu_entry studio_prefs_menu[1] = {
         .help   = "Canon's own menu, for sensor cleaning or firmware update.",
     },
 };
+
+static struct menu_entry * find_entry(const char * menu_name, const char * entry_name)
+{
+    struct menu * m = find_menu(menu_name, 0);
+    if (!m)
+        return 0;
+    for (struct menu_entry * e = m->children; e; e = e->next)
+        if (e->name && streq(e->name, entry_name))
+            return e;
+    return 0;
+}
+
+static const char * metering_name(void)
+{
+    switch (metering_mode)
+    {
+        case 3:  return "Eval";
+        case 4:  return "Partial";
+        case 5:  return "Center";
+        default: return "?";
+    }
+}
+
+static const char * af_name(void)
+{
+    switch (af_mode)
+    {
+        case AF_MODE_ONE_SHOT:     return "One Shot";
+        case AF_MODE_MANUAL_FOCUS: return "Manual";
+        default:                   return "AI";
+    }
+}
+
+static const char * drive_short(void)
+{
+    static const char * names[] = { "Single", "Cont.", "10s", "2s", "10s+C" };
+    int i = drive_index();
+    return i >= 0 ? names[i] : "?";
+}
+
+/* text shown for item i */
+static void quick_value(int i, char * buf, int size)
+{
+    const struct quick_item * q = &quick_items[i];
+    buf[0] = 0;
+
+    if (q->lvinfo)
+        lvinfo_get_value(q->lvinfo, buf, size);
+
+    if (!buf[0] && q->kind == QK_MENU)
+    {
+        struct menu_entry * e = find_entry(q->menu, q->entry);
+        if (e)
+        {
+            struct menu_display_info info;
+            menu_studio_lock();
+            menu_studio_entry_info(e, &info);
+            menu_studio_unlock();
+            snprintf(buf, size, "%s", info.value);
+        }
+    }
+
+    if (i == 7)  snprintf(buf, size, "%s", drive_short());
+    if (i == 8)  snprintf(buf, size, "%s", metering_name());
+    if (i == 9)  snprintf(buf, size, "%s", af_name());
+
+    /* the hero tiles already say ISO */
+    char tmp[32];
+    expand_symbols(buf, tmp, sizeof(tmp));
+    const char * v = tmp;
+    if (i == 2 && strncmp(v, "ISO", 3) == 0)
+        for (v += 3; *v == ' '; v++);
+    if (i == 4 && streq(v, "AutoWB"))
+        v = "Auto";
+    snprintf(buf, size, "%s", v[0] ? v : "-");
+}
+
+/* exposure compensation, in thirds of a stop (Canon stores 1/8 EV) */
+static int ec_thirds(void)
+{
+    int ae = lens_info.ae;
+    return ae >= 0 ? (ae * 3 + 4) / 8 : -((-ae * 3 + 4) / 8);
+}
+
+static void ec_change(int delta)
+{
+    int t = COERCE(ec_thirds() + delta, -15, 15);
+    int ae = t >= 0 ? (t * 8 + 1) / 3 : -((-t * 8 + 1) / 3);
+    lens_set_ae(ae);
+}
+
+static void open_canon_q_task(void)
+{
+    if (gui_menu_shown())
+    {
+        gui_stop_menu();
+        msleep(300);
+    }
+    fake_simple_button(BGMT_Q);
+}
+
+static void quick_change(int delta)
+{
+    const struct quick_item * q = &quick_items[quick_sel];
+    switch (q->kind)
+    {
+        case QK_MENU:
+        {
+            struct menu_entry * e = find_entry(q->menu, q->entry);
+            if (e) menu_studio_entry_select(e, delta > 0 ? 0 : 1);
+            break;
+        }
+        case QK_EC:
+            ec_change(delta);
+            break;
+        case QK_DRIVE:
+        {
+            int i = drive_index();
+            i = (i < 0) ? 0 : MOD(i + delta, COUNT(drive_values));
+            lens_set_drivemode(drive_values[i]);
+            break;
+        }
+    }
+}
+
+static void quick_move_row(int dir)
+{
+    int r = 0;
+    for (int k = 0; k < 4; k++)
+        if (quick_sel >= quick_rows[k][0] && quick_sel < quick_rows[k][1])
+            r = k;
+    int col = quick_sel - quick_rows[r][0];
+    int nr = MOD(r + dir, 4);
+    int n = quick_rows[nr][1] - quick_rows[nr][0];
+    /* keep roughly the same horizontal position */
+    int w = quick_rows[r][1] - quick_rows[r][0];
+    int ncol = w > 1 ? col * n / w : n / 2;
+    quick_sel = quick_rows[nr][0] + MIN(ncol, n - 1);
+}
+
+static void draw_mode_badge(struct studio_colors * k, int x, int y)
+{
+    char mode[8];
+    snprintf(mode, sizeof(mode), "%s", get_shootmode_name_short(shooting_mode));
+    int w = MAX(string_width(FL, mode) + 28, 72);
+    fill_round_rect(x, y, w, 48, 12, k->accent);
+    text(FL, x + w / 2, y + 6, w, FONT_ALIGN_CENTER, k->on_cursor, k->accent, mode);
+}
+
+static void draw_ec_scale(struct studio_colors * k, int y, int sel)
+{
+    int x0 = 72, x1 = 648;
+    int bg = sel ? k->panel : k->bg;
+    if (sel)
+        fill_round_rect(16, y - 6, 688, 76, 14, k->panel);
+    if (sel)
+        round_rect_outline(16, y - 6, 688, 76, 14, k->cursor, k->panel);
+
+    int cy = y + 24;
+    fill_rect(x0, cy, x1 - x0, 2, k->dim);
+    for (int t = -9; t <= 9; t++)
+    {
+        int x = x0 + (x1 - x0) * (t + 9) / 18;
+        int major = (t % 3 == 0);
+        fill_rect(x - 1, cy - (major ? 10 : 5), 3, major ? 22 : 12, major ? k->ink : k->dim);
+        if (major)
+        {
+            char lbl[4];
+            snprintf(lbl, sizeof(lbl), t > 0 ? "+%d" : "%d", t / 3);
+            text(FS, x, cy + 14, 60, FONT_ALIGN_CENTER, k->dim, bg, lbl);
+        }
+    }
+
+    /* marker: an orange triangle above the scale */
+    int t = COERCE(ec_thirds(), -9, 9);
+    int mx = x0 + (x1 - x0) * (t + 9) / 18;
+    for (int r = 0; r < 12; r++)
+        fill_rect(mx - 12 + r, cy - 24 + r, 25 - 2 * r, 1, k->accent);
+}
+
+static void draw_shoot_layout(struct studio_colors * k, int cursor)
+{
+    char v[32];
+
+    draw_mode_badge(k, 16, 12);
+    draw_status(k);
+
+    /* hero tiles: shutter, aperture, ISO */
+    for (int i = 0; i < 3; i++)
+    {
+        int x = 16 + i * 232, y = 72;
+        int sel = (cursor == i);
+        int fill = sel ? k->cursor : k->panel;
+        fill_round_rect(x, y, 224, 136, 16, fill);
+        text(FS, x + 18, y + 12, 190, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->dim, fill, quick_items[i].label);
+        quick_value(i, v, sizeof(v));
+        int f = string_width(FH, v) <= 196 ? FH : FL;
+        text(f, x + 18, y + (f == FH ? 56 : 70), 196, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, fill, v);
+    }
+
+    draw_ec_scale(k, 222, cursor == 3);
+
+    /* chips */
+    for (int i = 4; i < (int) QUICK_COUNT; i++)
+    {
+        int c = (i - 4) % 4, r = (i - 4) / 4;
+        int x = 16 + c * 174, y = 306 + r * 88;
+        int sel = (cursor == i);
+        int fill = sel ? k->cursor : k->panel;
+        fill_round_rect(x, y, 166, 80, 12, fill);
+        text(FS, x + 14, y + 8, 140, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->dim, fill, quick_items[i].label);
+        quick_value(i, v, sizeof(v));
+        text(FS, x + 14, y + 42, 140, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, fill, v);
+    }
+}
+
+static void draw_quick(struct studio_colors * k)
+{
+    draw_shoot_layout(k, quick_sel);
+}
+
+/* Canon's INFO screen is replaced while the camera is idle in photo mode:
+ * Canon keeps drawing it off screen (its front buffer is held), and the
+ * shooting screen is drawn in its place. Called from the shoot task. */
+static int shoot_screen_owned = 0;
+
+void studio_shoot_screen_tick(int show)
+{
+    if (!show)
+    {
+        if (shoot_screen_owned)
+        {
+            shoot_screen_owned = 0;
+            canon_gui_enable_front_buffer(1);
+        }
+        return;
+    }
+
+    int first = !shoot_screen_owned;
+    if (first)
+    {
+        canon_gui_disable_front_buffer();
+        shoot_screen_owned = 1;
+    }
+
+    /* redraw only when something shown has changed (or every 2 s), to avoid flicker */
+    static uint32_t last_sum = 0;
+    static int last_draw = 0;
+    char v[32];
+    uint32_t sum = 5381 + shooting_mode * 31 + avail_shot * 17 + battery_level_bars * 7 + lens_info.ae + studio_night * 3;
+    for (int i = 0; i < (int) QUICK_COUNT; i++)
+    {
+        quick_value(i, v, sizeof(v));
+        for (char * c = v; *c; c++)
+            sum = sum * 33 + (unsigned char) *c;
+    }
+    int now = get_ms_clock();
+    if (!first && sum == last_sum && now - last_draw < 2000)
+        return;
+    last_sum = sum;
+    last_draw = now;
+
+    struct studio_colors k = colors();
+    load_fonts();
+    BMP_LOCK(
+        fill_rect(0, 0, 720, 480, k.bg);
+        draw_shoot_layout(&k, -1);
+    )
+}
+
+/* ------------------------------------------------------------------ */
+/* Live View bars                                                     */
+/* ------------------------------------------------------------------ */
+
+/* draws items[] spread across a bar; first one left-aligned, last one right-aligned */
+static void draw_bar(int y, const char * const * names, const int * bright_in, int count, struct studio_colors * k)
+{
+    char vals[10][24];
+    int widths[10], bright[10], total = 0, n = 0;
+    for (int i = 0; i < count && n < 10; i++)
+    {
+        char raw[24];
+        lvinfo_get_value(names[i], raw, sizeof(raw));
+        expand_symbols(raw, vals[n], sizeof(vals[n]));
+        if (!vals[n][0])
+            continue;
+        widths[n] = string_width(FS, vals[n]);
+        total += widths[n];
+        bright[n] = bright_in[i];
+        n++;
+    }
+
+    fill_rect(0, y, 720, 36, COLOR_BLACK);
+    if (n == 0)
+        return;
+    int gap = n > 1 ? MAX((720 - 32 - total) / (n - 1), 8) : 0;
+    int x = 16;
+    for (int i = 0; i < n; i++)
+    {
+        text(FS, x, y + 4, 720 - x, FONT_ALIGN_LEFT, bright[i] ? k->ink : k->dim, COLOR_BLACK, vals[i]);
+        x += widths[i] + gap;
+    }
+}
+
+void studio_draw_lv_bars(int top, int bottom)
+{
+    struct studio_colors k = colors();
+    load_fonts();
+
+    if (top)
+    {
+        static const char * const names[] = { "Clock", "Pic Quality", "Temperature", "Free space", "Battery" };
+        int bright[] = { 0, 1, 0, 0, 1 };
+        draw_bar(get_ml_topbar_pos(), names, bright, COUNT(names), &k);
+    }
+    if (bottom)
+    {
+        static const char * const names[] = {
+            "Mode", "Focal len", "Aperture", "Shutter", "ISO", "White Balance", "AF/MF", "Exposure Compensation",
+        };
+        int bright[] = { 1, 0, 1, 1, 1, 0, 0, 0 };
+        draw_bar(MIN(get_ml_bottombar_pos(), 480 - 36), names, bright, COUNT(names), &k);
+    }
+}
 
 /* shows the startup screen once the camera's own screen is up */
 static void studio_splash_task()

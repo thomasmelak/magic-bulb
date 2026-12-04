@@ -23,6 +23,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
+#include "studio.h"
 #include "shoot.h"
 #include "dryos.h"
 #include "util.h"
@@ -5355,6 +5356,9 @@ void shoot_task_redraw()
 
 static void misc_shooting_info()
 {
+    /* Magic Bulb's shooting screen replaces Canon's INFO screen in photo mode */
+    studio_shoot_screen_tick(DISPLAY_IS_ON && !lv && display_idle() && !gui_menu_shown());
+
     if (!DISPLAY_IS_ON) return;
     
     /* from ph_info_disp.c */
@@ -5366,7 +5370,7 @@ static void misc_shooting_info()
     if (get_global_draw())
     {
         #ifdef CONFIG_PHOTO_MODE_INFO_DISPLAY
-        if (!lv && display_idle())
+        if (!lv && display_idle() && !studio_is_active())
         BMP_LOCK
         (
             display_shooting_info();

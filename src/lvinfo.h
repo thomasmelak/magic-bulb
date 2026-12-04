@@ -109,6 +109,9 @@ void lvinfo_add_item(struct lvinfo_item * item);
 /* called from backend */
 void lvinfo_display(int top, int bottom);
 
+/* current text of an info item, by name; empty if unknown or hidden */
+void lvinfo_get_value(const char * name, char * buf, int size);
+
 /* in lens.c, to be moved */
 extern int get_ml_topbar_pos();
 extern int get_ml_bottombar_pos();

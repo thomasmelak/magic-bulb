@@ -72,3 +72,9 @@ Differences from this spec, for now:
 - **Battery percentage is an estimate** from Canon's bars, in 25% steps. `BATTERY_FULL_BARS` in `src/studio.c` assumes 3 bars when full; this needs checking on the camera.
 - **Metering and AF mode are shown but not changed yet.** Their property values on the 1100D need checking on the camera before Studio writes them. Drive mode is changed, through the same call ML already uses.
 - **Image quality, the quick screen (Q) and the shooting screen (INFO) are phase 2.**
+
+## Phase 2: screens outside the menu
+
+- **Shooting screen** replaces Canon's INFO screen in photo mode: mode badge, shutter / aperture / ISO in large type, the exposure scale, and chips for WB, picture style, quality, drive, metering, focus, ALO and free space. Canon keeps drawing its own screen off screen (its front buffer is held) and Magic Bulb redraws only when a value changes. ![shooting](screens/shooting.png)
+- **Quick screen** (Q): the same layout with a cursor. Arrows move, the main dial changes the setting. Quality, metering, focus and ALO can't be changed by Magic Bulb yet, so SET on them opens Canon's own Q screen. ![quick](screens/quick-ec.png)
+- **Live View bars**: the top and bottom info bars use the Studio colours and the smooth font. ![bars](screens/lv-bars.png)

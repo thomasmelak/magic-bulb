@@ -19,3 +19,4 @@ void msleep(int ms);
 void redraw(void);
 int gui_menu_shown(void);
 void run_in_separate_task(void * routine, int argument);
+int get_ms_clock(void);

@@ -17,6 +17,7 @@
 #include "property.h"
 #include "gui.h"
 #include "studio.h"
+#include "lens.h"
 
 /* ---------------- globals the stubs declare ---------------- */
 
@@ -29,9 +30,10 @@ const char * studio_fonts_dir = 0;
 void msleep(int ms) { (void) ms; }
 void run_in_separate_task(void * routine, int argument) { (void) routine; (void) argument; }
 void gui_stop_menu(void) { menu_open = 0; }
-void gui_open_menu(void) { menu_open = 1; }
+void gui_open_menu(void) { menu_open = 1; studio_on_menu_open(); }
 int gui_menu_shown(void) { return menu_open; }
 void redraw(void) {}
+int get_ms_clock(void) { return 0; }
 void fake_simple_button(int bgmt) { printf("fake button %d\n", bgmt); }
 void lens_set_drivemode(int dm) { drive_mode = dm; }
 char * get_shootmode_name_short(int mode) { (void) mode; return "M"; }
@@ -259,6 +261,31 @@ static struct menu_entry movie[] = {
 };
 
 
+
+/* ---------------- shooting state for the shooting / Quick screens ---------------- */
+
+struct lens_info lens_info = { .ae = 0 };
+int lens_set_ae(int ae) { lens_info.ae = ae; return 1; }
+void canon_gui_disable_front_buffer(void) {}
+void canon_gui_enable_front_buffer(int also_redraw) { (void) also_redraw; }
+int get_ml_topbar_pos(void) { return 0; }
+int get_ml_bottombar_pos(void) { return 444; }
+
+void lvinfo_get_value(const char * name, char * buf, int size)
+{
+    static const char * const values[][2] = {
+        { "Shutter", "3.2\"" }, { "Aperture", "\x81" "5.6" }, { "ISO", "\x80" "100" },
+        { "White Balance", "AutoWB" }, { "Pic Quality", "RAW+L" }, { "ALO/HTP", "" },
+        { "Free space", "25.8GB" }, { "Clock", "20:32" }, { "Temperature", "58\x83" "C" },
+        { "Battery", "75%" }, { "Mode", "M" }, { "Focal len", "20mm" }, { "AF/MF", "MF" },
+        { "Exposure Compensation", "" },
+    };
+    buf[0] = 0;
+    for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); i++)
+        if (strcmp(values[i][0], name) == 0)
+            snprintf(buf, size, "%s", values[i][1]);
+}
+
 /* ---------------- palette and files (camera hooks) ---------------- */
 
 /* approximate RGB of the palette entries Studio uses; anything else is magenta */
@@ -396,6 +423,26 @@ int main(int argc, char ** argv)
     key(BGMT_MENU);
     key(BGMT_MENU);
     if (gui_menu_shown()) { printf("FAIL: MENU on Home did not close Studio\n"); return 1; }
+
+    /* shooting screen (Canon's INFO screen replaced) */
+    studio_shoot_screen_tick(1); snprintf(path, sizeof(path), "%s/shooting.pgm", out); save(path);
+    studio_shoot_screen_tick(0);
+
+    /* Quick screen: Q opens it, right moves, the dial changes the value */
+    struct event q_press = { .param = BGMT_Q };
+    if (handle_studio_router(&q_press) != 0 || !gui_menu_shown()) { printf("FAIL: Q did not open Quick\n"); return 1; }
+    key(BGMT_PRESS_RIGHT); key(BGMT_PRESS_DOWN);   /* -> exposure scale */
+    key(BGMT_WHEEL_RIGHT); key(BGMT_WHEEL_RIGHT);
+    if (lens_info.ae != 5) { printf("FAIL: dial did not set +2/3 EV (ae=%d)\n", lens_info.ae); return 1; }
+    studio_display(); snprintf(path, sizeof(path), "%s/quick-ec.pgm", out); save(path);
+    key(BGMT_PRESS_DOWN);                           /* -> first chip row */
+    studio_display(); snprintf(path, sizeof(path), "%s/quick-wb.pgm", out); save(path);
+    key(BGMT_Q);
+    if (gui_menu_shown()) { printf("FAIL: Q did not close Quick\n"); return 1; }
+
+    /* Live View bars over a grey stand-in for the image */
+    memset(fb, 50, sizeof(fb));
+    studio_draw_lv_bars(1, 1); snprintf(path, sizeof(path), "%s/lv-bars.pgm", out); save(path);
 
     struct event trash = { .param = BGMT_TRASH };
     if (handle_studio_router(&trash) != 0) { printf("FAIL: Trash was not routed to Canon's menu\n"); return 1; }

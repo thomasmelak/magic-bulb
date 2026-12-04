@@ -1,13 +1,14 @@
 """Convert a TrueType font to Magic Bulb's smooth bitmap font format (MBF).
 
-    python3 tools/fonts/ttf2mbf.py FONT.ttf HEIGHT OUT.mbf
+    python3 tools/fonts/ttf2mbf.py FONT.ttf HEIGHT OUT.mbf [--last N]
 
 HEIGHT is the line height in pixels. Unlike RBF, MBF keeps the font's
 anti-aliasing: every pixel has 4 levels of coverage (2 bits), which the
 camera blends between the text and background colours.
 
 Characters 32 to 183 are included (ASCII plus Latin-1 symbols such as
-the degree and micro signs).
+the degree and micro signs); --last 126 keeps plain ASCII only, which
+halves the size of a large font used just for numbers.
 
 Layout, all little-endian:
     char[4]  magic "MBF1"
@@ -35,10 +36,10 @@ def pick_size(path, height):
     raise SystemExit('height too small')
 
 
-def convert(path, height):
+def convert(path, height, last=LAST):
     font, ascent = pick_size(path, height)
     glyphs, widths = [], []
-    for ch in range(FIRST, LAST + 1):
+    for ch in range(FIRST, last + 1):
         c = chr(ch)
         try:
             has = font.getmask(c).getbbox() is not None or c == ' '
@@ -63,7 +64,7 @@ def convert(path, height):
                 bits[x // 4] |= level << ((x % 4) * 2)
             bitmaps += bits
 
-    hdr = b'MBF1' + struct.pack('<6H', height, ascent, FIRST, LAST, max_w, row)
+    hdr = b'MBF1' + struct.pack('<6H', height, ascent, FIRST, last, max_w, row)
     return hdr + bytes(widths) + bytes(bitmaps)
 
 
@@ -72,8 +73,9 @@ def main():
     ap.add_argument('ttf')
     ap.add_argument('height', type=int)
     ap.add_argument('out')
+    ap.add_argument('--last', type=int, default=LAST)
     a = ap.parse_args()
-    data = convert(a.ttf, a.height)
+    data = convert(a.ttf, a.height, a.last)
     with open(a.out, 'wb') as f:
         f.write(data)
     print(a.out, len(data), 'bytes')
