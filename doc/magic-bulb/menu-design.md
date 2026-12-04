@@ -66,7 +66,7 @@ Built in `src/studio.c`: Home, tab pages with the detail panel, the footer key g
 Differences from this spec, for now:
 
 - **Canon's menu opens with Trash, not a long press of MENU.** The 1100D sends no event when MENU is released, so a long press can't be detected. Card & camera → Open Canon menu also opens it.
-- **Fonts are Magic Lantern's stock sans fonts** (23, 28 and 32 px). The condensed card font and the 64/46 px detail values need a new RBF font file, which is planned for later.
+- **Font is JetBrains Mono SemiBold** (owner's choice), converted to RBF at 24 and 34 px with `tools/fonts/ttf2rbf.py` and shipped as `ML/FONTS/STUDIO24.RBF` and `STUDIO34.RBF`. It is a monospace font, so long names are cut sooner than with a condensed font. Licence: SIL Open Font License 1.1 (`data/fonts/studio-OFL.txt`). If the files are missing, Studio falls back to ML's stock fonts. The 64/46 px detail values are not done yet.
 - **The changed-from-default colour isn't shown yet.** ML entries don't record their defaults in one place.
 - **Battery percentage is an estimate** from Canon's bars, in 25% steps. `BATTERY_FULL_BARS` in `src/studio.c` assumes 3 bars when full; this needs checking on the camera.
 - **Metering and AF mode are shown but not changed yet.** Their property values on the 1100D need checking on the camera before Studio writes them. Drive mode is changed, through the same call ML already uses.
