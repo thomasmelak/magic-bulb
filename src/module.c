@@ -2165,7 +2165,7 @@ static void module_unload_offline_strings(int mod_number)
 
 static void module_load_task(void* unused) 
 {
-    char *lockstr = "If you can read this, ML crashed last time. To save from faulty modules, autoload gets disabled.";
+    char *lockstr = "If you can read this, Magic Bulb crashed last time. To save from faulty modules, autoload gets disabled.";
 
     if(!module_autoload_disabled)
     {

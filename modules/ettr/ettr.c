@@ -1526,7 +1526,7 @@ static MENU_UPDATE_FUNC(auto_ettr_update)
     }
     else if (AUTO_ETTR_TRIGGER_AUTO_SNAP)
     {
-        MENU_SET_HELP("Press shutter once. ML will take a pic and retry if needed.");
+        MENU_SET_HELP("Press shutter once. Magic Bulb will take a pic and retry if needed.");
     }
     
     /* recommended: move AF to back button */

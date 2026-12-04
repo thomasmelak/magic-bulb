@@ -1434,7 +1434,7 @@ static MENU_UPDATE_FUNC(meminfo_display)
             
             if (ml_reserved_mem < ml_used_mem)
             {
-                MENU_SET_WARNING(MENU_WARN_ADVICE, "ML uses too much memory!!");
+                MENU_SET_WARNING(MENU_WARN_ADVICE, "Magic Bulb uses too much memory!!");
             }
 
             break;
@@ -1628,14 +1628,14 @@ static struct menu_entry mem_menus[] = {
         .name = "Free Memory",
         .update = meminfo_display,
         .icon_type = IT_ALWAYS_ON,
-        .help = "Free memory, shared between ML and Canon firmware.",
+        .help = "Free memory, shared between Magic Bulb and Canon firmware.",
     },
 #else // dryos
     {
         .name = "Free Memory",
         .update = meminfo_display,
         .select = menu_open_submenu,
-        .help = "Free memory, shared between ML and Canon firmware.",
+        .help = "Free memory, shared between Magic Bulb and Canon firmware.",
         .help2 = "Press SET for detailed info.",
         .submenu_width = 710,
         .children =  (struct menu_entry[]) {
@@ -1644,7 +1644,7 @@ static struct menu_entry mem_menus[] = {
                 .update = mem_total_display,
                 .priv = &total_ram_detailed,
                 .max = 1,
-                .help = "Total memory allocated by ML. Press SET for detailed info.",
+                .help = "Total memory allocated by Magic Bulb. Press SET for detailed info.",
                 .icon_type = IT_ALWAYS_ON,
             },
             {
@@ -1698,7 +1698,7 @@ static struct menu_entry mem_menus[] = {
                 .icon_type = IT_ALWAYS_ON,
                 .priv = (int *)7,
                 .update = meminfo_display,
-                .help = "Memory reserved statically at startup for ML binary.",
+                .help = "Memory reserved statically at startup for Magic Bulb binary.",
             },
             MENU_EOL
         },

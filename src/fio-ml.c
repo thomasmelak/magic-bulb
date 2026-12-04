@@ -238,11 +238,11 @@ void _find_ml_card()
         /* still ambiguity? */
         /* we know Canon loads autoexec.bin from the SD card first */
         ML_CARD = &available_cards[CARD_B];
-        startup_warning("ML on both cards, loading from SD.");
+        startup_warning("Magic Bulb on both cards, loading from SD.");
     }
     else
     {
-        startup_warning("Could not find ML files.");
+        startup_warning("Could not find Magic Bulb files.");
     }
 }
 

@@ -118,7 +118,7 @@ MENU_UPDATE_FUNC(digic_iso_print)
 {
     if (is_movie_mode())
     {
-        MENU_SET_NAME("ML digital ISO");
+        MENU_SET_NAME("Magic Bulb digital ISO");
         digic_iso_print_movie(entry, info);
     }
     else
@@ -960,7 +960,7 @@ static struct menu_entry lv_img_menu[] = {
 
             #ifdef FEATURE_EXPO_ISO_DIGIC
             {
-                .name = "ML Digital ISO",
+                .name = "Magic Bulb Digital ISO",
                 .priv = &digic_iso_gain_movie,
                 .update = digic_iso_print_movie,
                 .select = digic_iso_toggle_movie,

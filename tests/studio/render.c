@@ -1,3 +1,4 @@
+#include <ctype.h>
 /*
  * Off-camera renderer for Studio (src/studio.c).
  *
@@ -16,20 +17,41 @@
 #include "property.h"
 #include "gui.h"
 #include "studio.h"
+#include "lens.h"
 
 /* ---------------- globals the stubs declare ---------------- */
 
 int battery_level_bars = 2, avail_shot = 412, shooting_mode = 3, drive_mode = 0;
-int metering_mode = 3, af_mode = 0, gui_state = 0;
+int metering_mode = 3, af_mode = 0, gui_state = 0, pic_quality = 0x3010000;
+void prop_request_change(unsigned property, const void * addr, size_t len)
+{
+    int v = *(const int *) addr; (void) len;
+    if (property == 0x80000002) metering_mode = v;
+    if (property == 0x80000004) af_mode = v;
+    if (property == 0x8000002f) pic_quality = v;
+}
+int halfshutter = 0, pictures = 0;
+int get_halfshutter_pressed(void) { return halfshutter; }
+int lens_take_picture(int wait, int af) { (void) wait; (void) af; pictures++; return 1; }
+static void (*started_task)(void *) = 0;
+void task_create(const char * name, int prio, int stack, void * entry, void * arg) { (void) name; (void) prio; (void) stack; (void) arg; started_task = (void (*)(void *)) entry; }
+void display_on(void) {}
+void display_off(void) {}
 static int menu_open = 0;
 const char * fonts_dir = "data/fonts";
 const char * studio_fonts_dir = 0;
 
-void msleep(int ms) { (void) ms; }
+static int clock_ms = 0;
+void msleep(int ms) { clock_ms += ms; }
 void run_in_separate_task(void * routine, int argument) { (void) routine; (void) argument; }
 void gui_stop_menu(void) { menu_open = 0; }
-void gui_open_menu(void) { menu_open = 1; }
+void gui_open_menu(void) { menu_open = 1; studio_on_menu_open(); }
 int gui_menu_shown(void) { return menu_open; }
+void redraw(void) {}
+
+int get_ms_clock(void) { return clock_ms; }
+int lv = 0;
+int display_idle(void) { return 1; }
 void fake_simple_button(int bgmt) { printf("fake button %d\n", bgmt); }
 void lens_set_drivemode(int dm) { drive_mode = dm; }
 char * get_shootmode_name_short(int mode) { (void) mode; return "M"; }
@@ -256,6 +278,99 @@ static struct menu_entry movie[] = {
     { .name = "Bit Rate", .priv = &v_bitrate, .max = 2, .choices = (const char *[]) { "CBR 1x", "CBR 1.4x", "VBR" } },
 };
 
+
+
+/* ---------------- shooting state for the shooting / Quick screens ---------------- */
+
+struct lens_info lens_info = { .ae = 0 };
+int lens_set_ae(int ae) { lens_info.ae = ae; return 1; }
+void canon_gui_disable_front_buffer(void) {}
+void canon_gui_enable_front_buffer(int also_redraw) { (void) also_redraw; }
+int get_ml_topbar_pos(void) { return 0; }
+int get_ml_bottombar_pos(void) { return 444; }
+
+void lvinfo_get_value(const char * name, char * buf, int size)
+{
+    static const char * const values[][2] = {
+        { "Shutter", "3.2\"" }, { "Aperture", "\x81" "5.6" }, { "ISO", "\x80" "100" },
+        { "White Balance", "AutoWB" }, { "Pic Quality", "RAW+L" }, { "ALO/HTP", "" },
+        { "Free space", "25.8GB" }, { "Clock", "20:32" }, { "Temperature", "58\x83" "C" },
+        { "Battery", "75%" }, { "Mode", "M" }, { "Focal len", "20mm" }, { "AF/MF", "MF" },
+        { "Exposure Compensation", "" },
+    };
+    buf[0] = 0;
+    for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); i++)
+        if (strcmp(values[i][0], name) == 0)
+            snprintf(buf, size, "%s", values[i][1]);
+}
+
+/* ---------------- palette and files (camera hooks) ---------------- */
+
+/* approximate RGB of the palette entries Studio uses; anything else is magenta */
+static void palette_rgb(int i, int * r, int * g, int * b)
+{
+    static const struct { int i, r, g, b; } fixed[] = {
+        { 0x01, 255, 255, 255 }, { 0x02, 0, 0, 0 }, { 0x03, 0, 0, 0 },
+        { 0x05, 0, 255, 255 }, { 0x06, 0, 255, 0 }, { 0x07, 0, 160, 0 },
+        { 0x08, 224, 32, 32 }, { 0x09, 128, 160, 255 }, { 0x0B, 0, 0, 255 },
+        { 0x0C, 122, 20, 20 }, { 0x0E, 255, 0, 255 }, { 0x0F, 255, 255, 0 },
+        { 0x13, 255, 106, 19 }, { 21, 0, 90, 0 }, { 22, 0, 60, 0 },
+        { 23, 128, 53, 10 }, { 24, 0, 100, 100 }, { 25, 0, 60, 60 },
+    };
+    for (unsigned k = 0; k < sizeof(fixed) / sizeof(fixed[0]); k++)
+        if (fixed[k].i == i) { *r = fixed[k].r; *g = fixed[k].g; *b = fixed[k].b; return; }
+    if (i >= 38 && i <= 79)
+    {
+        int v = (int) lround((i - 38) * 100.0 / 41 * 255 / 100);
+        *r = *g = *b = v;
+        return;
+    }
+    *r = 255; *g = 0; *b = 255;
+}
+
+void studio_palette_yuv(int i, int * y, int * u, int * v)
+{
+    int r, g, b;
+    palette_rgb(i, &r, &g, &b);
+    if (r == 255 && g == 0 && b == 255 && i != 0x0E) { *y = 1000; *u = *v = 1000; return; }
+    *y = (int) lround(0.299 * r + 0.587 * g + 0.114 * b);
+    *u = (int) lround(-0.169 * r - 0.331 * g + 0.5 * b);
+    *v = (int) lround(0.5 * r - 0.419 * g - 0.081 * b);
+}
+
+/* "ML/FONTS/STUDIO28.MBF" -> data/fonts/studio28.mbf (or $STUDIO_FONTS) */
+unsigned char * studio_read_file(const char * path, int * size)
+{
+    const char * base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char name[64], full[512];
+    int n = 0;
+    for (; base[n] && n < 63; n++) name[n] = tolower((unsigned char) base[n]);
+    name[n] = 0;
+    snprintf(full, sizeof(full), "%s/%s", getenv("STUDIO_FONTS") ? getenv("STUDIO_FONTS") : "data/fonts", name);
+    FILE * f = fopen(full, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); *size = ftell(f); fseek(f, 0, SEEK_SET);
+    unsigned char * d = malloc(*size);
+    if (fread(d, 1, *size, f) != (size_t) *size) { fclose(f); free(d); return 0; }
+    fclose(f);
+    return d;
+}
+
+static void save_palette(const char * out)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/palette.bin", out);
+    FILE * f = fopen(path, "wb");
+    for (int i = 0; i < 256; i++)
+    {
+        int r, g, b;
+        palette_rgb(i, &r, &g, &b);
+        fputc(r, f); fputc(g, f); fputc(b, f);
+    }
+    fclose(f);
+}
+
 /* ---------------- driver ---------------- */
 
 static void save(const char * path)
@@ -274,11 +389,18 @@ static void key(int param)
 
 extern void (*studio_host_init)(void);
 
+static void key_router(int param)
+{
+    struct event e = { .param = param };
+    handle_studio_router(&e);
+}
+
 int main(int argc, char ** argv)
 {
     const char * out = argc > 1 ? argv[1] : ".";
     studio_fonts_dir = getenv("STUDIO_FONTS");
     char path[512];
+    save_palette(out);
     load_font(0, "term12"); load_font(1, "term20"); load_font(2, "argnor23");
     load_font(3, "argnor28"); load_font(4, "argnor32");
 
@@ -295,6 +417,7 @@ int main(int argc, char ** argv)
     if (handle_studio_router(&menu_press) != 0 || !gui_menu_shown()) { printf("FAIL: MENU did not open Studio\n"); return 1; }
     studio_on_menu_open();
 
+    studio_draw_splash(); snprintf(path, sizeof(path), "%s/startup.pgm", out); save(path);
     studio_display(); snprintf(path, sizeof(path), "%s/home.pgm", out); save(path);
     key(BGMT_PRESS_RIGHT);
     studio_display(); snprintf(path, sizeof(path), "%s/home-exposure.pgm", out); save(path);
@@ -325,8 +448,76 @@ int main(int argc, char ** argv)
     key(BGMT_MENU);
     if (gui_menu_shown()) { printf("FAIL: MENU on Home did not close Studio\n"); return 1; }
 
+    /* shooting screen (Canon's INFO screen replaced) */
+    studio_shoot_screen_tick(1); snprintf(path, sizeof(path), "%s/shooting.pgm", out); save(path);
+
+    /* photo mode: Q puts the Quick cursor on the shooting screen, no menu
+     * (and so no Canon menu underneath) */
+    struct event q_inline = { .param = BGMT_Q };
+    if (handle_studio_router(&q_inline) != 0 || gui_menu_shown()) { printf("FAIL: Q in photo mode opened a menu\n"); return 1; }
+    key_router(BGMT_PRESS_RIGHT);
+    key_router(BGMT_WHEEL_RIGHT);
+    snprintf(path, sizeof(path), "%s/quick-inline.pgm", out); save(path);
+    key_router(BGMT_Q);
+    if (handle_studio_router(&q_inline) != 0) { printf("FAIL: Q did not reopen Quick\n"); return 1; }
+    key_router(BGMT_MENU);
+
+    /* leaving photo mode gives the screen back; the menu-based Quick is used there */
+    lv = 1; studio_shoot_screen_tick(0); lv = 0;
+
+    /* Quick screen: Q opens it, right moves, the dial changes the value */
+    struct event q_press = { .param = BGMT_Q };
+    if (handle_studio_router(&q_press) != 0 || !gui_menu_shown()) { printf("FAIL: Q did not open Quick\n"); return 1; }
+    key(BGMT_PRESS_RIGHT); key(BGMT_PRESS_DOWN);   /* -> exposure scale */
+    key(BGMT_WHEEL_RIGHT); key(BGMT_WHEEL_RIGHT);
+    if (lens_info.ae != 5) { printf("FAIL: dial did not set +2/3 EV (ae=%d)\n", lens_info.ae); return 1; }
+    studio_display(); snprintf(path, sizeof(path), "%s/quick-ec.pgm", out); save(path);
+    key(BGMT_PRESS_DOWN);                           /* -> first chip row */
+    studio_display(); snprintf(path, sizeof(path), "%s/quick-wb.pgm", out); save(path);
+    key(BGMT_Q);
+    if (gui_menu_shown()) { printf("FAIL: Q did not close Quick\n"); return 1; }
+
+    /* Live View bars over a grey stand-in for the image */
+    memset(fb, 50, sizeof(fb));
+    studio_draw_lv_bars(1, 1); snprintf(path, sizeof(path), "%s/lv-bars.pgm", out); save(path);
+
+    /* no route into Canon's menu: Trash passes through untouched */
     struct event trash = { .param = BGMT_TRASH };
-    if (handle_studio_router(&trash) != 0) { printf("FAIL: Trash was not routed to Canon's menu\n"); return 1; }
+    if (handle_studio_router(&trash) != 1) { printf("FAIL: Trash was taken by the router\n"); return 1; }
+
+    /* cross keys in photo mode open the Quick screen on that setting */
+    struct event up = { .param = BGMT_PRESS_UP };
+    if (handle_studio_router(&up) != 0 || !gui_menu_shown()) { printf("FAIL: up did not open Quick\n"); return 1; }
+    key(BGMT_Q);
+    struct event right = { .param = BGMT_PRESS_RIGHT };
+    handle_studio_router(&right);
+    /* Focus is selected: SET changes it here, never opens Canon's Q screen */
+    key(BGMT_PRESS_SET);
+    if (af_mode != 1) { printf("FAIL: SET did not change AF mode (%d)\n", af_mode); return 1; }
+    key(BGMT_PRESS_LEFT);                           /* -> Metering */
+    key(BGMT_WHEEL_RIGHT);
+    if (metering_mode != 4) { printf("FAIL: dial did not change metering (%d)\n", metering_mode); return 1; }
+    key(BGMT_PRESS_LEFT); key(BGMT_PRESS_LEFT);     /* -> Quality */
+    key(BGMT_WHEEL_LEFT);
+    if (pic_quality != 0x4060000) { printf("FAIL: dial did not change quality (%x)\n", pic_quality); return 1; }
+    /* unknown values are left alone */
+    pic_quality = 0x1234;
+    key(BGMT_WHEEL_RIGHT);
+    if (pic_quality != 0x1234) { printf("FAIL: unknown quality was overwritten\n"); return 1; }
+    key(BGMT_Q);
+
+    /* custom self-timer: half-press starts it, the count shows, then it shoots */
+    drive_mode = 0;
+    studio_shoot_screen_tick(1);
+    key_router(BGMT_PRESS_LEFT);               /* Quick on Drive */
+    for (int i = 0; i < 4; i++) key_router(BGMT_WHEEL_RIGHT);   /* Single -> custom timer (30 s) */
+    key_router(BGMT_Q);
+    key_router(BGMT_PRESS_HALFSHUTTER);
+    if (!started_task) { printf("FAIL: half-press did not start the timer\n"); return 1; }
+    studio_shoot_screen_tick(1);
+    snprintf(path, sizeof(path), "%s/timer.pgm", out); save(path);
+    started_task(0);   /* runs to the end: msleep advances nothing, so step the clock in msleep */
+    if (pictures != 1) { printf("FAIL: timer did not take a picture (%d)\n", pictures); return 1; }
 
     printf("OK\n");
     return 0;

@@ -1009,7 +1009,7 @@ static struct menu_entry beep_menus[] = {
         .min = 1,
         .max = ASIF_MAX_VOL,
         .icon_type = IT_PERCENT,
-        .help = "Volume for ML beeps and WAV playback (1-5).",
+        .help = "Volume for Magic Bulb beeps and WAV playback (1-5).",
     },
 #endif
     {
@@ -1017,13 +1017,13 @@ static struct menu_entry beep_menus[] = {
         .select = menu_open_submenu,
         .update = beep_update,
         .submenu_width = 680,
-        .help = "Configure ML beeps and play test tones (440Hz, 1kHz...)",
+        .help = "Configure Magic Bulb beeps and play test tones (440Hz, 1kHz...)",
         .children =  (struct menu_entry[]) {
             {
                 .name = "Enable Beeps",
                 .priv       = &beep_enabled,
                 .max = 1,
-                .help = "Enable beep signal for misc events in ML.",
+                .help = "Enable beep signal for misc events in Magic Bulb.",
             },
             {
                 .name = "Tone Waveform", 
@@ -1039,7 +1039,7 @@ static struct menu_entry beep_menus[] = {
                 .icon_type = IT_PERCENT,
                 //  {55, 110, 220, 262, 294, 330, 349, 392, 440, 494, 880, 1000, 1760, 2000, 3520, 5000, 12000};
                 .choices = (const char *[]) {"55 Hz (A1)", "110 Hz (A2)", "220 Hz (A3)", "262 Hz (Do)", "294 Hz (Re)", "330 Hz (Mi)", "349 Hz (Fa)", "392 Hz (Sol)", "440 Hz (La-A4)", "494 Hz (Si)", "880 Hz (A5)", "1 kHz", "1760 Hz (A6)", "2 kHz", "3520 Hz (A7)", "5 kHz", "12 kHz"},
-                .help = "Frequency for ML beep and test tones (Hz).",
+                .help = "Frequency for Magic Bulb beep and test tones (Hz).",
             },
             {
                 .name = "Play test tone",
@@ -1053,7 +1053,7 @@ static struct menu_entry beep_menus[] = {
                 //~ .update = play_test_tone_print,
                 .icon_type = IT_ACTION,
                 .select = beep,
-                .help = "Play a short beep which will be used for ML events.",
+                .help = "Play a short beep which will be used for Magic Bulb events.",
             },
             MENU_EOL,
         }

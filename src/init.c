@@ -653,7 +653,7 @@ void boot_post_init_task(void)
     *(void**)(DRYOS_ASSERT_HANDLER) = (void*)my_assert_handler;
 #endif // (CONFIG_CRASH_LOG)
 
-    DebugMsg( DM_MAGIC, 3, "Magic Lantern %s (%s)",
+    DebugMsg( DM_MAGIC, 3, "Magic Bulb %s (%s)",
         build_version,
         build_id
     );

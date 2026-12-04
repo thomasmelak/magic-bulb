@@ -87,6 +87,7 @@ char* get_shootmode_name_short(int shooting_mode);
 void set_shooting_mode(int mode);
 
 /* focus box, to be moved to separate file */
+void get_afframe_size(int W, int H, int* w, int* h);
 void get_afframe_pos(int W, int H, int* x, int* y);
 void get_afframe_sensor_res(int* W, int* H);
 void afframe_set_dirty();

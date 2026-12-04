@@ -491,6 +491,7 @@ int handle_common_events_by_feature(struct event * event)
         last_time_active = get_seconds_clock();
 
     /* convert Q replacement events into BGMT_Q */
+    if (handle_studio_router(event) == 0) return 0;
     if (handle_Q_button_equiv(event) == 0) return 0;
 
     #ifdef CONFIG_MENU_WITH_AV
@@ -525,7 +526,6 @@ int handle_common_events_by_feature(struct event * event)
     if (handle_swap_info_play(event) == 0) return 0;
     #endif
 
-    if (handle_studio_router(event) == 0) return 0;
     if (handle_ml_menu_erase(event) == 0) return 0;
     if (handle_ml_menu_keys(event) == 0) return 0;
     

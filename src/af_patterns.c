@@ -418,7 +418,7 @@ static struct menu_entry afp_focus_menu[] = {
                 .name = "Shortcut keys",
                 .priv = &af_patterns,
                 .max = 1,
-                .help = "Choose patterns outside ML menu, display OFF, arrows+SET.",
+                .help = "Choose patterns outside the menu, display OFF, arrows+SET.",
             },
             MENU_EOL
         },

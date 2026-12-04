@@ -23,6 +23,7 @@
  */
 
 #include "zebra.h"
+#include "studio.h"
 #include "vectorscope.h"
 #include "electronic_level.h"
 #include "dryos.h"
@@ -2055,7 +2056,7 @@ static MENU_UPDATE_FUNC(global_draw_display)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Not compatible with HDMI 50p/60p.");
     #endif
     if (lv && lv_disp_mode && ZEBRAS_IN_LIVEVIEW)
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Press " INFO_BTN_NAME " (outside ML menu) to turn Canon displays off.");
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Press " INFO_BTN_NAME " (outside the menu) to turn Canon displays off.");
     if (global_draw && lv && !ZEBRAS_IN_LIVEVIEW)
     {
         MENU_SET_ENABLED(0);
@@ -2691,7 +2692,7 @@ struct menu_entry zebra_menus[] = {
         .update    = global_draw_display,
         .icon_type = IT_DICE_OFF,
         .choices = (const char *[]) {"OFF", "LiveView", "QuickReview", "ON, all modes"},
-        .help = "Enable/disable ML overlay graphics (zebra, cropmarks...)",
+        .help = "Enable/disable Magic Bulb overlay graphics (zebra, cropmarks...)",
         //.essential = FOR_LIVEVIEW,
     },
     #endif
@@ -3715,6 +3716,9 @@ int should_draw_bottom_graphs()
 
 void draw_histogram_and_waveform(int allow_play)
 {
+    /* Magic Bulb has its own screens; the old histogram, waveform and
+     * vectorscope boxes cluttered Live View and showed through the menu */
+    if (studio_is_active()) return;
 
     if (menu_active_and_not_hidden()) return;
     if (!get_global_draw()) return;
@@ -3888,6 +3892,10 @@ void _redraw_do()
     if (!ml_started) return;
     if (gui_menu_shown()) { menu_redraw(); return; }
 
+    /* Magic Bulb's shooting screen is up: redrawing Canon's dialog would
+     * open its front buffer and flash Canon's screen; redraw ours instead */
+    if (studio_owns_screen()) { studio_request_redraw(); return; }
+
 BMP_LOCK (
 
 #ifdef CONFIG_VARIANGLE_DISPLAY
@@ -3938,7 +3946,11 @@ BMP_LOCK (
         struct gui_task * current = gui_task_list.current;
         struct dialog * dialog = current->priv;
 
-        if (dialog && streq(dialog->type, "DIALOG")) // if dialog seems valid
+        if (studio_owns_lv())
+        {
+            /* Canon's Live View overlay is held; redrawing it would flash it */
+        }
+        else if (dialog && streq(dialog->type, "DIALOG")) // if dialog seems valid
         {
             // to redraw, we need access to front buffer
             int front_buffer_disabled = canon_gui_front_buffer_disabled();

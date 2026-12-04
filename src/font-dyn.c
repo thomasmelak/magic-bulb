@@ -108,7 +108,7 @@ void load_fonts(void* unused)
         beep();
         msleep(2000);
         clrscr();
-        bfnt_puts("Please copy all ML files!", 0, 0, COLOR_WHITE, COLOR_BLACK);
+        bfnt_puts("Please copy all Magic Bulb files!", 0, 0, COLOR_WHITE, COLOR_BLACK);
         beep();
         msleep(2000);
         fonts_done = 1;

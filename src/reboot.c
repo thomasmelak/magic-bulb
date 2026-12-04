@@ -176,7 +176,7 @@ static void fail()
     disp_init();
 
 #ifdef CONFIG_INSTALLER
-    print_line(COLOR_WHITE_DD, 4, "Magic Lantern");
+    print_line(COLOR_WHITE_DD, 4, "Magic Bulb");
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_WHITE_DD, 2, "Incorrect firmware version.");
@@ -187,7 +187,7 @@ static void fail()
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_WHITE_DD, 2, "");
   #ifdef CONFIG_70D
-    char* camera_model_line =  "Please try installing ML for 70D " STR(CONFIG_FW_VERSION) ".";
+    char* camera_model_line =  "Please try installing Magic Bulb for 70D " STR(CONFIG_FW_VERSION) ".";
     camera_model_line[36] = (camera_model_line[36] == 'A') ? 'B' : 'A';
     print_line(COLOR_WHITE_DD, 2, camera_model_line);
     print_line(COLOR_WHITE_DD, 2, "");
@@ -204,7 +204,7 @@ static void fail()
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_GRAY_DD+2, 2, "You may now remove your battery.");
 #else
-    print_line(COLOR_WHITE_DD, 4, "Magic Lantern");
+    print_line(COLOR_WHITE_DD, 4, "Magic Bulb");
     print_line(COLOR_WHITE_DD, 2, VERSION);
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_WHITE_DD, 2, "");
@@ -221,7 +221,7 @@ static void fail()
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_GRAY_DD+2, 2, "What you can do:");
     print_line(COLOR_GRAY_DD+2, 2, "");
-    print_line(COLOR_GRAY_DD+2, 2, "- Make sure you've got the right ML zip");
+    print_line(COLOR_GRAY_DD+2, 2, "- Make sure you've got the right Magic Bulb zip");
     print_line(COLOR_GRAY_DD+2, 2, "  for your camera model.");
     print_line(COLOR_GRAY_DD+2, 2, "");
     print_line(COLOR_GRAY_DD+2, 2, "- If in doubt, upgrade (or downgrade)");
@@ -232,7 +232,7 @@ static void fail()
     upgrade_line[len-10] = fw_version[2];
     print_line(COLOR_GRAY_DD+2, 2, upgrade_line);
     print_line(COLOR_GRAY_DD+2, 2, "");
-    print_line(COLOR_GRAY_DD+2, 2, "- To use your camera without Magic Lantern,");
+    print_line(COLOR_GRAY_DD+2, 2, "- To use your camera without Magic Bulb,");
     print_line(COLOR_GRAY_DD+2, 2, "  format this card from your computer.");
     print_line(COLOR_WHITE_DD, 2, "");
     print_line(COLOR_GRAY_DD+2, 2, "You may now remove your battery.");

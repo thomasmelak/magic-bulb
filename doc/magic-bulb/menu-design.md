@@ -55,7 +55,7 @@ The footer shows the camera's own buttons, drawn as small outline glyphs with on
 
 ## Behaviour
 
-- MENU opens Home; SET opens a tab; MENU goes back one level; long-press MENU opens Canon's menu.
+- MENU opens Home; SET opens a tab; MENU goes back one level. Canon's menu is never shown.
 - Cross keys move the cursor; the main dial changes the value under it.
 - Night red lives in the Display tab and applies to every screen, including the shooting overlays.
 
@@ -65,10 +65,41 @@ Built in `src/studio.c`: Home, tab pages with the detail panel, the status bar a
 
 Differences from this spec, for now:
 
-- **Canon's menu opens with Trash, not a long press of MENU.** The 1100D sends no event when MENU is released, so a long press can't be detected. Card & camera → Open Canon menu also opens it.
-- **Font is JetBrains Mono Bold** (owner's choice), converted to RBF at 28 and 36 px with `tools/fonts/ttf2rbf.py` and shipped as `ML/FONTS/STUDIO28.RBF` and `STUDIO36.RBF`. The 1100D screen has far fewer dots than the 720x480 overlay, so nothing is drawn below 28 px and both sizes are bold. It is a monospace font, so long names are cut sooner than with a condensed font. Licence: SIL Open Font License 1.1 (`data/fonts/studio-OFL.txt`). If the files are missing, Studio falls back to ML's stock fonts. The 64/46 px detail values are not done yet.
+- **There is no way into Canon's menu.** A long press of MENU was planned, but the 1100D sends no event when MENU is released, so it can't be detected. Sensor cleaning and firmware updates are done with Magic Bulb removed from the card.
+- **Font is JetBrains Mono Bold at 28 and 36 px, with smooth edges.** The 1100D screen has far fewer dots than the 720x480 overlay, so 1-bit fonts look jagged. Studio draws its own text from MBF fonts (`tools/fonts/ttf2mbf.py`, 2 bits of coverage per pixel) and blends each edge pixel to the nearest colour in the camera's palette. Files: `ML/FONTS/STUDIO28.MBF` and `STUDIO36.MBF`. Licence: SIL Open Font License 1.1 (`data/fonts/studio-OFL.txt`). If the files are missing, the stock fonts are used.
 - **No footer.** On the camera the key-hint footer was too small to read and cluttered the bottom of the screen, so it was removed. The detail panel says "SET to open" where it matters, and the freed space went to taller tiles and rows.
 - **The changed-from-default colour isn't shown yet.** ML entries don't record their defaults in one place.
 - **Battery percentage is an estimate** from Canon's bars, in 25% steps. `BATTERY_FULL_BARS` in `src/studio.c` assumes 3 bars when full; this needs checking on the camera.
-- **Metering and AF mode are shown but not changed yet.** Their property values on the 1100D need checking on the camera before Studio writes them. Drive mode is changed, through the same call ML already uses.
+- **Metering, AF mode, quality and ALO are changed by Magic Bulb.** Only the values Canon uses on this generation of cameras are written, and only when the current value is one of them; an unexpected value is left alone. These writes need confirming on the camera.
 - **Image quality, the quick screen (Q) and the shooting screen (INFO) are phase 2.**
+
+## Phase 2: screens outside the menu
+
+- **Shooting screen** replaces Canon's INFO screen in photo mode: mode badge, shutter / aperture / ISO in large type, the exposure scale, and chips for WB, picture style, quality, drive, metering, focus, ALO and free space. Canon keeps drawing its own screen off screen (its front buffer is held) and Magic Bulb redraws only when a value changes. ![shooting](screens/shooting.png)
+- **Quick screen** (Q): the same layout with a cursor, drawn on the shooting screen itself in photo mode (no menu, so Canon's menu never opens underneath). Arrows move, the main dial changes the setting. SET also changes the setting. Canon's Q screen is never opened. ![quick](screens/quick-ec.png)
+- **Live View bars**: the top and bottom info bars use the Studio colours and the smooth font. ![bars](screens/lv-bars.png)
+- **No histogram, waveform or vectorscope boxes.** They cluttered Live View and showed through the menu.
+- **Self-timer**: Drive offers Magic Bulb's own 2 s, 10 s and custom timers (Shoot tab → Custom timer, 3 s to 10 min), plus Canon's remote and 10 s + continuous modes. Half-press to focus, let go to start; half-press again cancels. The countdown fills the top of the shooting screen, or a panel in the middle of Live View. A full press still shoots at once, because the camera doesn't report it. ![timer](screens/timer.png)
+- **Startup screen**: the logo, the name, and a copyright line with the year from the camera clock. It is drawn once, off screen, and hands over straight to the shooting screen. ![startup](screens/startup.png)
+
+## Canon screens
+
+Every button that opened a Canon screen while shooting now opens a Magic Bulb one:
+
+| Button | Canon showed | Magic Bulb shows |
+|---|---|---|
+| MENU | Canon's menu | Home |
+| Q (also in Live View) | Canon's Q screen | Quick screen |
+| SET, cross keys (photo mode) | ISO, WB, drive and AF dialogs | Quick screen on that setting |
+| DISP | Canon's next info screen | turns the screen off and on |
+| Trash | Canon's menu (earlier test build) | nothing; deletes in playback as usual |
+| Idle in photo mode | Canon's INFO screen | shooting screen |
+| Live View, idle or half-pressed | Canon's icons and half-press bar | Magic Bulb's bars, with the setting the main dial changes highlighted, and its own AF frame |
+
+These still show Canon's screen, because Magic Bulb has no replacement for them yet:
+
+- **Playback** (and the review after a shot). Drawing images, zoom and delete is a large piece of work of its own.
+- **AF point selection** (the zoom-out button). Blocking it would lose the feature.
+- **Movie mode screens** (Canon's movie settings and recording overlay).
+- **Warnings Canon raises itself**, such as a missing card or a full card.
+

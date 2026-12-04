@@ -25,7 +25,7 @@ static struct semaphore * deflicker_sem = 0;
 static volatile int deflicker_waiting = 0;
 
 static char* xmp_template =
-"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Magic Lantern\">\n"
+"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Magic Bulb\">\n"
 " <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n"
 "  <rdf:Description rdf:about=\"\"\n"
 "    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n"
@@ -37,7 +37,7 @@ static char* xmp_template =
 "   crs:Exposure2012=\"%s%d.%05d\">\n"
 "   <dc:subject>\n"
 "    <rdf:Bag>\n"
-"     <rdf:li>ML Post-Deflicker</rdf:li>\n"
+"     <rdf:li>Magic Bulb Post-Deflicker</rdf:li>\n"
 "    </rdf:Bag>\n"
 "   </dc:subject>\n"
 "  </rdf:Description>\n"

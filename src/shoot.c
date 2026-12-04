@@ -23,6 +23,7 @@
  * Boston, MA  02110-1301, USA.
  */
 
+#include "studio.h"
 #include "shoot.h"
 #include "dryos.h"
 #include "util.h"
@@ -670,6 +671,13 @@ void get_afframe_pos(int W, int H, int* x, int* y)
     
     *x = (afframe[2] + afframe[4]/2) * W / afframe[0];
     *y = (afframe[3] + afframe[5]/2) * H / afframe[1];
+}
+
+/* AF frame size in a W x H area (0 if not known yet) */
+void get_afframe_size(int W, int H, int* w, int* h)
+{
+    *w = afframe[0] ? afframe[4] * W / afframe[0] : 0;
+    *h = afframe[1] ? afframe[5] * H / afframe[1] : 0;
 }
 
 /* get sensor resolution, as specified by PROP_LV_AFFRAME */
@@ -3453,7 +3461,7 @@ static struct menu_entry shoot_menus[] = {
                 .max = 2,
                 .choices = CHOICES("Leave Menu", "Half Shutter", "Take a Pic"),
                 .help  = "How to trigger the intervalometer start:",
-                .help2 = "When you exit ML menu, or at camera startup.\n"
+                .help2 = "When you exit the menu, or at camera startup.\n"
                          "On half-shutter press.\n"
                          "After you take the first picture.",
 
@@ -4068,7 +4076,7 @@ static struct menu_entry expo_menus[] = {
             },
             #ifdef FEATURE_EXPO_ISO_DIGIC
             {
-                .name = "ML digital ISO",
+                .name = "Magic Bulb digital ISO",
                 .update = digic_iso_print_movie,
                 .select = digic_iso_toggle_movie,
                 .help = "ISO tweaks. Negative gain has better highlight roll-off.",
@@ -4084,7 +4092,7 @@ static struct menu_entry expo_menus[] = {
                 .priv = &iso_selection,
                 .max = 1,
                 .help = "What ISOs should be available from main menu and shortcuts.",
-                .choices = CHOICES("C 100/160x", "ML ISOs"),
+                .choices = CHOICES("C 100/160x", "Magic Bulb ISOs"),
                 .icon_type = IT_DICE,
             },
             #endif
@@ -4161,7 +4169,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Av,ISO", "ISO,Av"),
-                .help = "When you change Tv, ML adjusts Av and ISO to keep exposure.",
+                .help = "When you change Tv, Magic Bulb adjusts Av and ISO to keep exposure.",
             },
             {
                 .name = "Av  -> ",
@@ -4169,7 +4177,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Tv,ISO", "ISO,Tv"),
-                .help = "When you change Av, ML adjusts Tv and ISO to keep exposure.",
+                .help = "When you change Av, Magic Bulb adjusts Tv and ISO to keep exposure.",
             },
             {
                 .name = "ISO -> ",
@@ -4177,7 +4185,7 @@ static struct menu_entry expo_menus[] = {
                 .max = 2,
                 .icon_type = IT_DICE_OFF,
                 .choices = CHOICES("OFF", "Tv,Av", "Av,Tv"),
-                .help = "When you change ISO, ML adjusts Tv and Av to keep exposure.",
+                .help = "When you change ISO, Magic Bulb adjusts Tv and Av to keep exposure.",
             },
             MENU_EOL
         },
@@ -5355,6 +5363,10 @@ void shoot_task_redraw()
 
 static void misc_shooting_info()
 {
+    /* Magic Bulb's shooting screen replaces Canon's INFO screen in photo mode */
+    studio_shoot_screen_tick(DISPLAY_IS_ON && !lv && display_idle() && !gui_menu_shown());
+    studio_lv_tick(DISPLAY_IS_ON && lv && liveview_display_idle() && !gui_menu_shown());
+
     if (!DISPLAY_IS_ON) return;
     
     /* from ph_info_disp.c */
@@ -5366,7 +5378,7 @@ static void misc_shooting_info()
     if (get_global_draw())
     {
         #ifdef CONFIG_PHOTO_MODE_INFO_DISPLAY
-        if (!lv && display_idle())
+        if (!lv && display_idle() && !studio_is_active())
         BMP_LOCK
         (
             display_shooting_info();

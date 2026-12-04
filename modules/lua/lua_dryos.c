@@ -80,7 +80,7 @@ static int luaCB_dryos_directory(lua_State * L)
     if (strlen(path) == 0 || !strcmp(path, "/"))
     {
         struct card_info * ml_card = get_ml_card();
-        if (ml_card == NULL) return luaL_error(L, "Could not get ML card");
+        if (ml_card == NULL) return luaL_error(L, "Could not get Magic Bulb card");
         lua_pushfstring(L, "%s:/", ml_card->drive_letter);
     }
     else if (path[strlen(path) - 1] != '/')

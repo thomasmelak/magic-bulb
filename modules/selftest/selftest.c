@@ -1425,7 +1425,7 @@ static void stress_test_task(void* unused)
 
     for (int i = 0; i <= 1000; i++)
     {
-        NotifyBox(1000, "ML menu toggle: %d", i);
+        NotifyBox(1000, "the menu toggle: %d", i);
 
         if (i == 250)
         {
@@ -1480,7 +1480,7 @@ static void stress_test_task(void* unused)
     gui_stop_menu();
     msleep(2000);
 
-    NotifyBox(1000, "ML menu scroll...");
+    NotifyBox(1000, "the menu scroll...");
     give_semaphore(gui_sem);
     msleep(1000);
     for (int i = 0; i <= 5000; i++)
@@ -2396,14 +2396,14 @@ static struct menu_entry selftest_menu[] =
     {
         .name       = "Self tests",
         .select     = menu_open_submenu,
-        .help       = "Tests to make sure Magic Lantern is stable and won't crash.",
+        .help       = "Tests to make sure Magic Bulb is stable and won't crash.",
         .submenu_width = 650,
         .children   = (struct menu_entry[]) {
             {
                 .name       = "Stubs API test",
                 .select     = run_in_separate_task,
                 .priv       = stub_test_task,
-                .help       = "Tests Canon functions called by ML. SET=once, PLAY=100x."
+                .help       = "Tests Canon functions called by Magic Bulb. SET=once, PLAY=100x."
             },
             {
                 .name       = "Thread safety test",
@@ -2434,7 +2434,7 @@ static struct menu_entry selftest_menu[] =
                 .name       = "Menu backend test (infinite)",
                 .select     = run_in_separate_task,
                 .priv       = stress_test_menu_dlg_api_task,
-                .help       = "Tests proper usage of Canon API calls in ML menu backend."
+                .help       = "Tests proper usage of Canon API calls in the menu backend."
             },
             {
                 .name       = "Redraw test (infinite)",
@@ -2485,7 +2485,7 @@ static struct menu_entry selftest_menu[] =
                 .select     = run_in_separate_task,
                 .priv       = null_pointer_task,
                 .help       = "Writes 0xBAADBAAD to address 0 (simulating a null pointer error).",
-                .help2      = "ML should save a crash log about 0xBAADBAAD and should not crash.",
+                .help2      = "Magic Bulb should save a crash log about 0xBAADBAAD and should not crash.",
             },
             MENU_EOL,
         }

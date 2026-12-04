@@ -560,7 +560,7 @@ static void save_crash_log()
     {
         my_fprintf(f, "%s\n", get_assert_msg());
         my_fprintf(f,
-            "Magic Lantern version: %s\n"
+            "Magic Bulb version: %s\n"
             "Git commit: %s\n"
             "Built on %s by %s.\n",
             build_version,
@@ -583,7 +583,7 @@ static void save_crash_log()
     if (crash_log_requested == 1)
     {
         NotifyBox(5000, "Crash detected - log file saved.\n"
-                        "Pls send CRASH%02d.LOG to ML devs.\n"
+                        "Pls send CRASH%02d.LOG to Magic Bulb developers.\n"
                         "\n"
                         "%s", log_number, get_assert_msg());
     }
@@ -610,7 +610,7 @@ static void crash_log_step()
     {
         NotifyBox(100000, "Saving core dump, please wait...\n");
         save_mem_to_file((void*)core_dump_req_from, core_dump_req_from + core_dump_req_size, "COREDUMP.DAT");
-        NotifyBox(10000, "Pls send COREDUMP.DAT to ML devs.\n");
+        NotifyBox(10000, "Pls send COREDUMP.DAT to Magic Bulb developers.\n");
         core_dump_requested = 0;
     }
 
@@ -956,7 +956,7 @@ static struct menu_entry debug_menus[] = {
         .name = "Menu screenshots",
         .select     = (void (*)(void*,int))run_in_separate_task,
         .priv = screenshots_for_menu,
-        .help = "Take a screenshot for each ML menu.",
+        .help = "Take a screenshot for each the menu.",
     }, */
 #if CONFIG_DEBUGMSG
     #if 0
@@ -1051,7 +1051,7 @@ static struct menu_entry debug_menus[] = {
     {
         .name = "Show tasks",
         .select = menu_open_submenu,
-        .help = "Displays the tasks started by Canon and Magic Lantern.",
+        .help = "Displays the tasks started by Canon and Magic Bulb.",
         .children =  (struct menu_entry[]) {
             {
                 .name = "Task list",
@@ -1151,7 +1151,7 @@ static struct menu_entry debug_menus[] = {
         .help = "EFIC chip temperature (somewhere on the mainboard).",
 	 #else
 	.help = "EFIC chip temperature (raw values).",
-	.help2 = "http://www.magiclantern.fm/forum/index.php?topic=9673.0",
+	.help2 = "",
 	 #endif
         //.essential = FOR_MOVIE | FOR_PHOTO,
     },
@@ -1490,9 +1490,9 @@ static void HijackFormatDialogBox()
     if (dialog && !streq(dialog->type, "DIALOG")) return;
 
     if (keep_ml_after_format)
-        dialog_set_property_str(dialog, 4, "Format card, keep ML " FORMAT_BTN_NAME);
+        dialog_set_property_str(dialog, 4, "Format card, keep Magic Bulb " FORMAT_BTN_NAME);
     else
-        dialog_set_property_str(dialog, 4, "Format card, remove ML " FORMAT_BTN_NAME);
+        dialog_set_property_str(dialog, 4, "Format card, remove Magic Bulb " FORMAT_BTN_NAME);
     dialog_redraw(dialog);
 }
 
@@ -1599,7 +1599,7 @@ static void TmpMem_UpdateSizeDisplay(int counting)
     int size_mb = size * 10 / 1024 / 1024;
 
     char msg[100];
-    snprintf(msg, sizeof(msg), "Format       (ML size: %s%d.%d MB%s)", counting ? "> " : "", size_mb/10, size_mb%10, counting ? "..." : "");
+    snprintf(msg, sizeof(msg), "Format       (Magic Bulb size: %s%d.%d MB%s)", counting ? "> " : "", size_mb/10, size_mb%10, counting ? "..." : "");
     HijackCurrentDialogBox(3, msg);
 }
 
@@ -1760,7 +1760,7 @@ static void CopyMLFilesBack_AfterFormat()
         }
     }
 
-    HijackCurrentDialogBox(FORMAT_STR_LOC, "Magic Lantern restored :)");
+    HijackCurrentDialogBox(FORMAT_STR_LOC, "Magic Bulb restored :)");
     msleep(2000);
 }
 

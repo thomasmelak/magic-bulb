@@ -3,6 +3,7 @@
 #include <menu.h>
 #include <bmp.h>
 #include <lvinfo.h>
+#include "studio.h"
 
 #define MAX_ITEMS 64
 #define MIN_SPACING 24
@@ -566,9 +567,38 @@ void lvinfo_align_and_display(struct lvinfo_item * items[], int count, int bar_x
     #endif
 }
 
+/* current text of an info item, by name (empty if unknown or hidden); copies into buf */
+EXCLUDES(lvinfo_sem)
+void lvinfo_get_value(const char * name, char * buf, int size)
+{
+    buf[0] = 0;
+    if (!lvinfo_sem)
+        return;
+    take_semaphore(lvinfo_sem, 0);
+    for (int i = 0; i < _info_items_count; i++)
+    {
+        struct lvinfo_item * item = _info_items[i];
+        if (!streq(item->name, name))
+            continue;
+        item->hidden = 0;
+        if (item->update && !item->custom_drawing)
+            item->update(item, 0);
+        if (item->value && !item->hidden)
+            snprintf(buf, size, "%s", item->value);
+        break;
+    }
+    give_semaphore(lvinfo_sem);
+}
+
 EXCLUDES(lvinfo_sem)
 void lvinfo_display(int top, int bottom)
 {
+    if (studio_is_active())
+    {
+        studio_draw_lv_bars(top, bottom);
+        return;
+    }
+
     take_semaphore(lvinfo_sem, 0);
 
     static int refresh_timer = INT_MIN;

@@ -112,7 +112,7 @@ static void card_benchmark_wr(uint32_t bufsize, int K, int N, int test_length)
 
 static char* print_benchmark_header()
 {
-    bmp_printf(FONT_MONO_20, 0, 40, "ML %s, %s", build_version, build_id); // this includes camera name
+    bmp_printf(FONT_MONO_20, 0, 40, "Magic Bulb %s, %s", build_version, build_id); // this includes camera name
 
     static char mode[100];
     snprintf(mode, sizeof(mode),
@@ -268,7 +268,7 @@ static void card_bufsize_benchmark_task()
         goto cleanup;
 
     my_fprintf(log, "Buffer size experiment\n");
-    my_fprintf(log, "ML %s, %s\n", build_version, build_id); // this includes camera name
+    my_fprintf(log, "Magic Bulb %s, %s\n", build_version, build_id); // this includes camera name
     char* mode = print_benchmark_header();
     my_fprintf(log, "%s\n", mode);
 

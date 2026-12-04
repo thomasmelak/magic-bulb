@@ -193,7 +193,7 @@ int config_save_file(const char *filename)
     msg[0] = '\0';
   
     snprintf( msg, MAX_SIZE,
-        "# Magic Lantern %s (%s)\n"
+        "# Magic Bulb %s (%s)\n"
         "# Built on %s by %s\n",
         build_version,
         build_id,
@@ -881,12 +881,12 @@ static struct menu_entry cfg_menus[] = {
             .name       = "SET at startup",
             .priv       = &_set_at_startup,
             .max        = 1,
-            .choices    = CHOICES("Bypass loading ML", "Required to load ML"),
+            .choices    = CHOICES("Bypass loading Magic Bulb", "Required to load Magic Bulb"),
             .select     = set_at_startup_toggle,
             .icon_type  = IT_BOOL,
             .help       = "[GLOBAL] If you hold the SET button pressed at camera startup:",
-            .help2      = "Do not load ML if you start the camera with SET pressed (default)\n"
-                          "Load ML only if SET is pressed at startup (optional)"
+            .help2      = "Do not load Magic Bulb if you start the camera with SET pressed (default)\n"
+                          "Load Magic Bulb only if SET is pressed at startup (optional)"
         },
         {
             .name = "Config preset",
@@ -903,19 +903,19 @@ static struct menu_entry cfg_menus[] = {
             .priv = &config_autosave,
             .max  = 1,
             .select = config_autosave_toggle,
-            .help = "If enabled, ML settings are saved automatically at shutdown."
+            .help = "If enabled, Magic Bulb settings are saved automatically at shutdown."
         },
         {
             .name = "Save config now",
             .select        = config_save_select,
             .update        = config_save_update,
-            .help = "Save ML settings to current preset directory."
+            .help = "Save Magic Bulb settings to current preset directory."
         },
         {
-            .name = "Restore ML defaults",
+            .name = "Restore Magic Bulb defaults",
             .select        = delete_config,
             .update        = delete_config_update,
-            .help  = "This restores ML default settings, by deleting all CFG files.",
+            .help  = "This restores Magic Bulb default settings, by deleting all CFG files.",
         },
         MENU_EOL,
     },

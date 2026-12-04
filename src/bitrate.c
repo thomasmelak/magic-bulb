@@ -568,7 +568,7 @@ static struct menu_entry mov_menus[] = {
                 .min = 30,
                 .max = 100,
                 .unit = UNIT_PERCENT,
-                .help = "ML will pause CPU-intensive graphics if buffer gets full."
+                .help = "Magic Bulb will pause CPU-intensive graphics if buffer gets full."
             },
             MENU_EOL
         },
