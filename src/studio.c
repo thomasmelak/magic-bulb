@@ -213,6 +213,31 @@ static struct studio_colors colors(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* fonts                                                              */
+/* ------------------------------------------------------------------ */
+
+/* Two condensed fonts from the card (data/fonts/studio24.rbf and
+ * studio34.rbf, made with tools/fonts/ttf2rbf.py). ML has room for two
+ * more fonts next to its own five, so Studio uses one small and one
+ * large size. Missing files fall back to ML's stock fonts. */
+static int studio_font_s = 0;
+static int studio_font_l = 0;
+#define FS studio_font_s
+#define FL studio_font_l
+
+static void load_fonts(void)
+{
+    if (studio_font_s && studio_font_l)
+        return;
+    studio_font_s = font_by_name("studio24", COLOR_WHITE, COLOR_BLACK);
+    if (FONT_ID(studio_font_s) == FONT_ID(FONT_CANON))
+        studio_font_s = FONT_MED;
+    studio_font_l = font_by_name("studio34", COLOR_WHITE, COLOR_BLACK);
+    if (FONT_ID(studio_font_l) == FONT_ID(FONT_CANON))
+        studio_font_l = FONT_LARGE;
+}
+
+/* ------------------------------------------------------------------ */
 /* drawing primitives                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -373,11 +398,11 @@ static void draw_status(struct studio_colors * k)
     int pct = battery_percent();
 
     snprintf(buf, sizeof(buf), "%d%%", pct);
-    text(FONT_MED, 704, 22, 80, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
+    text(FS, 704, 21, 80, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
     draw_battery(604, 25, pct, k->dim, k->bg);
 
     snprintf(buf, sizeof(buf), "%s  %d", get_shootmode_name_short(shooting_mode), avail_shot);
-    text(FONT_MED, 590, 22, 200, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
+    text(FS, 590, 21, 200, FONT_ALIGN_RIGHT, k->dim, k->bg, buf);
 }
 
 /* ------------------------------------------------------------------ */
@@ -436,7 +461,7 @@ static void draw_footer(struct studio_colors * k, const int * keys, const char *
     for (int i = 0; i < count; i++)
     {
         x += draw_key_glyph(keys[i], x, y, k->dim, k->bg) + 8;
-        int fnt = FONT(FONT_MED, k->dim, k->bg);
+        int fnt = FONT(FS, k->dim, k->bg);
         bmp_printf(fnt, x, y - 12, "%s", labels[i]);
         x += bmp_string_width(fnt, labels[i]) + 28;
     }
@@ -448,7 +473,7 @@ static void draw_footer(struct studio_colors * k, const int * keys, const char *
 
 static void draw_home(struct studio_colors * k)
 {
-    text(FONT_LARGE, 24, 14, 300, FONT_ALIGN_LEFT, k->ink, k->bg, "Menu");
+    text(FL, 24, 16, 300, FONT_ALIGN_LEFT, k->ink, k->bg, "Menu");
     draw_status(k);
 
     for (int i = 0; i < TAB_COUNT; i++)
@@ -463,7 +488,7 @@ static void draw_home(struct studio_colors * k)
         if (studio_night && !sel)
             round_rect_outline(x, y, 224, 164, 16, k->dim, k->bg);
         draw_icon(tabs[i].icon, x + 112, y + 64, 60, ink, fill);
-        text(FONT_MED_LARGE, x + 112, y + 114, 208, FONT_ALIGN_CENTER, ink, fill, tabs[i].name);
+        text(FL, x + 112, y + 114, 208, FONT_ALIGN_CENTER, ink, fill, tabs[i].name);
     }
 
     static const int keys[] = { KEY_SET, KEY_MENU, KEY_PAD };
@@ -514,12 +539,12 @@ static void draw_page(struct studio_colors * k)
     /* back chevron and title */
     thick_line(30, 26, 20, 38, k->dim);
     thick_line(20, 38, 30, 50, k->dim);
-    text(FONT_LARGE, 44, 20, 380, FONT_ALIGN_LEFT, k->ink, k->bg, title);
+    text(FL, 44, 16, 380, FONT_ALIGN_LEFT, k->ink, k->bg, title);
     draw_status(k);
 
     if (row_count == 0)
     {
-        text(FONT_MED, 24, 100, 400, FONT_ALIGN_LEFT, k->dim, k->bg, "Nothing here yet.");
+        text(FS, 24, 100, 400, FONT_ALIGN_LEFT, k->dim, k->bg, "Nothing here yet.");
     }
 
     /* rows */
@@ -539,12 +564,12 @@ static void draw_page(struct studio_colors * k)
             fill_round_rect(8, y, 432, 62, 10, k->cursor);
 
         int has_sub = entry_submenu(rows[i]) != 0;
-        int val_w = value[0] ? MIN(bmp_string_width(FONT(FONT_LARGE, 0, 0), value), 200) : 0;
+        int val_w = value[0] ? MIN(bmp_string_width(FONT(FL, 0, 0), value), 200) : 0;
         if (has_sub && !value[0])
             snprintf(value, sizeof(value), ">");
 
-        text(FONT_MED_LARGE, 24, y + 15, 400 - val_w - 16, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, bg, name);
-        text(FONT_LARGE, 424, y + 13, 200, FONT_ALIGN_RIGHT, sel ? k->on_cursor : k->ink, bg, value);
+        text(FL, 24, y + 14, 400 - val_w - 16, FONT_ALIGN_LEFT, sel ? k->on_cursor : k->ink, bg, name);
+        text(FL, 424, y + 14, 200, FONT_ALIGN_RIGHT, sel ? k->on_cursor : k->ink, bg, value);
     }
 
     /* scroll bar */
@@ -577,12 +602,12 @@ static void draw_page(struct studio_colors * k)
         char * nl = strchr(help, '\n');
         if (nl) *nl = 0;
 
-        text(FONT_MED, 476, 88, 212, FONT_ALIGN_LEFT, k->dim, k->panel, name);
+        text(FS, 476, 88, 212, FONT_ALIGN_LEFT, k->dim, k->panel, name);
 
         int y = 130;
         if (value[0])
         {
-            text(FONT_LARGE, 476, y, 212, FONT_ALIGN_LEFT, k->accent, k->panel, value);
+            text(FL, 476, y, 212, FONT_ALIGN_LEFT, k->accent, k->panel, value);
             y += 56;
         }
 
@@ -597,18 +622,18 @@ static void draw_page(struct studio_colors * k)
                 if (c < 0 || c >= n || !entry->choices[c]) continue;
                 char line[48];
                 snprintf(line, sizeof(line), "%s%s", d == 0 ? "> " : "  ", entry->choices[c]);
-                text(FONT_MED, 476, y + (d + 1) * 28, 212, FONT_ALIGN_LEFT, d == 0 ? k->ink : k->dim, k->panel, line);
+                text(FS, 476, y + (d + 1) * 28, 212, FONT_ALIGN_LEFT, d == 0 ? k->ink : k->dim, k->panel, line);
             }
             y += 96;
         }
         else if (entry_submenu(entry))
         {
-            text(FONT_MED, 476, y, 212, FONT_ALIGN_LEFT, k->dim, k->panel, "SET to open");
+            text(FS, 476, y, 212, FONT_ALIGN_LEFT, k->dim, k->panel, "SET to open");
             y += 40;
         }
 
         const char * body = warning[0] ? warning : help[0] ? help : "SET to change, MENU to go back.";
-        draw_wrapped(FONT_MED, 476, y, 212, 26, MIN(3, (400 - y) / 26), warning[0] ? k->accent : k->ink, k->panel, body);
+        draw_wrapped(FS, 476, y, 212, 26, MIN(3, (400 - y) / 26), warning[0] ? k->accent : k->ink, k->panel, body);
     }
 
     static const int keys[] = { KEY_SET, KEY_MENU, KEY_DIAL, KEY_PAD };
@@ -620,6 +645,7 @@ void studio_display(void)
 {
     struct studio_colors k = colors();
 
+    load_fonts();
     fill_rect(0, 0, 720, 480, k.bg);
 
     menu_studio_lock();

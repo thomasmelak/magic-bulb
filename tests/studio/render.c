@@ -23,6 +23,7 @@ int battery_level_bars = 2, avail_shot = 412, shooting_mode = 3, drive_mode = 0;
 int metering_mode = 3, af_mode = 0, gui_state = 0;
 static int menu_open = 0;
 const char * fonts_dir = "data/fonts";
+const char * studio_fonts_dir = 0;
 
 void msleep(int ms) { (void) ms; }
 void run_in_separate_task(void * routine, int argument) { (void) routine; (void) argument; }
@@ -73,14 +74,14 @@ void draw_angled_line(int x, int y, int r, int ang, int c)
 
 /* ---------------- RBF fonts ---------------- */
 
-static font fonts[5];
+static font fonts[8];
 
-static void load_font(int id, const char * name)
+static int load_font_from(int id, const char * dir, const char * name)
 {
     char path[256];
-    snprintf(path, sizeof(path), "%s/%s.rbf", fonts_dir, name);
+    snprintf(path, sizeof(path), "%s/%s.rbf", dir, name);
     FILE * f = fopen(path, "rb");
-    if (!f) { perror(path); exit(1); }
+    if (!f) return 0;
     font * F = &fonts[id];
     if (fread(&F->hdr, sizeof(font_hdr), 1, f) != 1) exit(1);
     F->charCount = F->hdr.charLast - F->hdr.charFirst + 1;
@@ -91,9 +92,24 @@ static void load_font(int id, const char * name)
     fseek(f, F->hdr._cmapAddr, SEEK_SET);
     if (fread(F->cTable, F->hdr.charSize, F->charCount, f) != (size_t) F->charCount) exit(1);
     fclose(f);
+    return 1;
 }
 
-static font * fnt(int spec) { return &fonts[FONT_ID(spec) % 5]; }
+static void load_font(int id, const char * name)
+{
+    if (!load_font_from(id, fonts_dir, name)) { printf("missing font %s\n", name); exit(1); }
+}
+
+/* Studio's fonts: slots 5 and 6, as on the camera after ML's five */
+uint32_t font_by_name(char * file, uint32_t fg, uint32_t bg)
+{
+    int id = streq(file, "studio24") ? 5 : 6;
+    if (!load_font_from(id, studio_fonts_dir ? studio_fonts_dir : fonts_dir, file))
+        return FONT_CANON;
+    return FONT_DYN(id, fg, bg);
+}
+
+static font * fnt(int spec) { return &fonts[FONT_ID(spec) % 8]; }
 
 int bmp_string_width(int spec, const char * s)
 {
@@ -254,6 +270,7 @@ extern void (*studio_host_init)(void);
 int main(int argc, char ** argv)
 {
     const char * out = argc > 1 ? argv[1] : ".";
+    studio_fonts_dir = getenv("STUDIO_FONTS");
     char path[512];
     load_font(0, "term12"); load_font(1, "term20"); load_font(2, "argnor23");
     load_font(3, "argnor28"); load_font(4, "argnor32");
