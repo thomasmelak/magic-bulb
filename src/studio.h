@@ -58,4 +58,7 @@ void studio_draw_lv_bars(int top, int bottom);
 void studio_palette_yuv(int i, int * y, int * u, int * v);
 unsigned char * studio_read_file(const char * path, int * size);
 
+/* keeps Magic Bulb's own screen buffer shown, or gives it back */
+void studio_screen_own_tick(void);
+
 #endif

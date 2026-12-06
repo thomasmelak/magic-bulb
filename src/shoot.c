@@ -5366,6 +5366,7 @@ static void misc_shooting_info()
     /* Magic Bulb's shooting screen replaces Canon's INFO screen in photo mode */
     studio_shoot_screen_tick(DISPLAY_IS_ON && !lv && display_idle() && !gui_menu_shown());
     studio_lv_tick(DISPLAY_IS_ON && lv && liveview_display_idle() && !gui_menu_shown());
+    studio_screen_own_tick();
 
     if (!DISPLAY_IS_ON) return;
     

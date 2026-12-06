@@ -286,6 +286,9 @@ struct lens_info lens_info = { .ae = 0 };
 int lens_set_ae(int ae) { lens_info.ae = ae; return 1; }
 void canon_gui_disable_front_buffer(void) {}
 void canon_gui_enable_front_buffer(int also_redraw) { (void) also_redraw; }
+void screen_own_take(void) {}
+void screen_own_release(void) {}
+void screen_own_tick(void) {}
 int get_ml_topbar_pos(void) { return 0; }
 int get_ml_bottombar_pos(void) { return 444; }
 
