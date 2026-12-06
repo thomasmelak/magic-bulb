@@ -26,6 +26,7 @@
 
 #include "dryos.h"
 #include "bmp.h"
+#include "screen_own.h"
 #include "font.h"
 #include "compositor.h"
 #include <stdarg.h>
@@ -86,18 +87,28 @@
         return bmp_buf;
     }
 
-    uint8_t* bmp_vram_real()
+    /** Canon's front buffer, whether or not it is the one on screen */
+    uint8_t* bmp_vram_canon()
     {
         return (uint8_t *)((uintptr_t)BMP_VRAM_START(bmp_vram_raw()) + BMP_HDMI_OFFSET);
     }
 
-    /** Returns a pointer to idle BMP vram */
+    /** The buffer on screen: Magic Bulb's own while it owns the screen, else Canon's */
+    uint8_t* bmp_vram_real()
+    {
+        uint8_t * own = screen_own_vram();
+        if (own)
+            return own + BMP_HDMI_OFFSET;
+        return bmp_vram_canon();
+    }
+
+    /** Returns a pointer to idle BMP vram (always Canon's back buffer) */
     uint8_t* bmp_vram_idle()
     {
     #if defined(CONFIG_1100D) || defined(CONFIG_100D) // This fixes "dirty" LCD output for 100D
-        return (uint8_t *)((((uintptr_t)bmp_vram_real() + 0x80000) ^ 0x80000) - 0x80000);
+        return (uint8_t *)((((uintptr_t)bmp_vram_canon() + 0x80000) ^ 0x80000) - 0x80000);
     #else
-        return (uint8_t *)((uintptr_t)bmp_vram_real() ^ 0x80000);
+        return (uint8_t *)((uintptr_t)bmp_vram_canon() ^ 0x80000);
     #endif
     }
 #endif

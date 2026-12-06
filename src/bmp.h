@@ -178,8 +178,11 @@ inline uint8_t *bmp_vram_raw() {
 
     #define BMP_VRAM_END(bmp_buf) (BMP_VRAM_START((uint8_t*)(bmp_buf)) + BMP_VRAM_SIZE)
 
-    /** Returns a pointer to the real BMP vram */
+    /** Returns a pointer to the BMP vram on screen (Magic Bulb's own buffer while it owns the screen) */
     uint8_t* bmp_vram_real();
+
+    /** Returns a pointer to Canon's front BMP vram, even while Magic Bulb owns the screen */
+    uint8_t* bmp_vram_canon();
 
     /** Returns a pointer to idle BMP vram */
     uint8_t* bmp_vram_idle();

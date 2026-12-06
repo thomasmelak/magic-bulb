@@ -25,6 +25,7 @@
 #include "zebra.h"
 #include "lvinfo.h"
 #include "powersave.h"
+#include "screen_own.h"
 
 #ifndef STUDIO_HOST
 #include "fio-ml.h"
@@ -1807,6 +1808,20 @@ static void draw_quick(struct studio_colors * k)
     draw_shoot_layout(k, quick_sel);
 }
 
+/* Hiding Canon's screen: hold its front buffer and, where the camera
+ * allows it, show Magic Bulb's own buffer so Canon draws off screen. */
+static void hold_canon_screen(void)
+{
+    canon_gui_disable_front_buffer();
+    screen_own_take();
+}
+
+static void give_back_canon_screen(int redraw)
+{
+    screen_own_release();
+    canon_gui_enable_front_buffer(redraw);
+}
+
 /* Canon's INFO screen is replaced while the camera is idle in photo mode:
  * Canon keeps drawing it off screen (its front buffer is held), and the
  * shooting screen is drawn in its place. Called from the shoot task. */
@@ -1843,7 +1858,7 @@ void studio_shoot_screen_tick(int show)
         /* the menu holds Canon's front buffer itself; giving it back
          * here made Canon's screen flash through the menu */
         if (!gui_menu_shown())
-            canon_gui_enable_front_buffer(1);
+            give_back_canon_screen(1);
         return;
     }
     hide_since = 0;
@@ -1852,7 +1867,7 @@ void studio_shoot_screen_tick(int show)
     shoot_screen_redraw = 0;
     if (!shoot_screen_owned)
     {
-        canon_gui_disable_front_buffer();
+        hold_canon_screen();
         shoot_screen_owned = 1;
     }
 
@@ -1966,14 +1981,14 @@ void studio_lv_tick(int show)
         lv_owned = 0;
         /* the menu holds Canon's front buffer itself */
         if (lv && !gui_menu_shown())
-            canon_gui_enable_front_buffer(1);
+            give_back_canon_screen(1);
         return;
     }
 
     if (!lv_owned)
     {
         /* Canon's half-press bar and icons stay off screen from here on */
-        canon_gui_disable_front_buffer();
+        hold_canon_screen();
         lv_owned = 1;
         lv_redraw = 1;
 #ifndef STUDIO_HOST
@@ -2162,7 +2177,9 @@ static void studio_splash_task()
         {
             BMP_LOCK( frame_begin(); studio_draw_splash(); frame_end(); )
             drawn = 1;
+            screen_own_take();      /* the logo is copied over, so no flash */
         }
+        screen_own_tick();
         if (DISPLAY_IS_ON && gui_state == GUISTATE_IDLE)
             break;
         msleep(20);
@@ -2175,6 +2192,7 @@ static void studio_splash_task()
     for (int t = 0; t < 1500 && !gui_menu_shown(); t += 20)
     {
         canon_gui_disable_front_buffer();
+        screen_own_tick();
         msleep(20);
     }
 
@@ -2191,8 +2209,22 @@ static void studio_splash_task()
     }
     else
     {
-        canon_gui_enable_front_buffer(1);
+        give_back_canon_screen(1);
     }
+}
+
+/* Called with the shooting-screen ticks. Keeps Magic Bulb's buffer on
+ * screen while one of its screens is up, and gives the screen back when
+ * none is (playback, Canon's warnings, AF point selection, movie mode). */
+void studio_screen_own_tick(void)
+{
+    if (splash_showing)
+        return;
+
+    if (shoot_screen_owned || lv_owned || gui_menu_shown())
+        screen_own_tick();
+    else
+        screen_own_release();
 }
 
 static void studio_init()
